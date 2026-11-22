@@ -15,9 +15,12 @@ fetch_k must exceed k for it to have anything to work with.
 """
 import argparse
 import csv
+import re
 import time
 
 from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from rank_bm25 import BM25Okapi
 
 from config import CHROMA_DIR, COHERE_API_KEY, RERANK_MODEL, embeddings
 
@@ -98,11 +101,58 @@ def rerank(query, docs, top_n):
                        f"{type(last_exc).__name__}: {str(last_exc)[:200]}")
 
 
-def retrieve(store, query, k, fetch_k, use_rerank):
-    if not use_rerank:
-        return store.similarity_search(query, k=k)
-    pool = store.similarity_search(query, k=fetch_k)
-    return rerank(query, pool, k)
+# --- hybrid search ---------------------------------------------------------
+# Dense and BM25 produce incompatible scores: dense gives squared-L2 distances
+# (~0.2-0.7, lower better), BM25 gives unbounded positive scores. Normalising
+# them into one weighted sum needs arbitrary choices, so we fuse by RANK only:
+# Reciprocal Rank Fusion, score = sum over rankers of 1/(RRF_K + rank).
+RRF_K = 60
+_bm25_cache = {}
+
+
+def _tokenize(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def get_bm25(store, name):
+    """Build a BM25 index over this collection's own chunks (once)."""
+    if name not in _bm25_cache:
+        got = store._collection.get(include=["documents", "metadatas"])
+        ids, docs, metas = got["ids"], got["documents"], got["metadatas"]
+        bm25 = BM25Okapi([_tokenize(d) for d in docs])
+        by_id = {i: Document(d, metadata=m) for i, d, m in zip(ids, docs, metas)}
+        _bm25_cache[name] = (bm25, ids, by_id)
+    return _bm25_cache[name]
+
+
+def hybrid_search(store, name, query, fetch_k):
+    """Dense top-n fused with BM25 top-n by reciprocal rank."""
+    bm25, all_ids, by_id = get_bm25(store, name)
+
+    # dense -- use the raw collection so we get chunk ids back
+    qv = embeddings.embed_query(query)
+    dense = store._collection.query(query_embeddings=[qv], n_results=fetch_k,
+                                    include=[])["ids"][0]
+
+    # lexical
+    scores = bm25.get_scores(_tokenize(query))
+    top = sorted(range(len(scores)), key=lambda i: -scores[i])[:fetch_k]
+    lexical = [all_ids[i] for i in top]
+
+    fused = {}
+    for ranking in (dense, lexical):
+        for rank, cid in enumerate(ranking, 1):
+            fused[cid] = fused.get(cid, 0.0) + 1.0 / (RRF_K + rank)
+    best = sorted(fused, key=lambda c: -fused[c])[:fetch_k]
+    return [by_id[c] for c in best if c in by_id]
+
+
+def retrieve(store, query, k, fetch_k, use_rerank, use_hybrid=False, name=""):
+    pool = (hybrid_search(store, name, query, fetch_k) if use_hybrid
+            else store.similarity_search(query, k=fetch_k if use_rerank else k))
+    if use_rerank:
+        return rerank(query, pool, k)
+    return pool[:k]
 
 
 def load_eval():
@@ -121,7 +171,7 @@ def ranked_papers(docs):
     return order
 
 
-def score(store, rows, k, fetch_k, prefix, use_rerank):
+def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name=""):
     single = [r for r in rows if r["type"] == "single_paper"]
     multi = [r for r in rows if r["type"] == "multi_paper"]
     absent = [r for r in rows if r["type"] == "not_in_corpus"]
@@ -132,7 +182,8 @@ def score(store, rows, k, fetch_k, prefix, use_rerank):
 
     for r in single:
         want = r["expected_arxiv_id"]
-        docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k, use_rerank)
+        docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
+                        use_rerank, use_hybrid, name)
         chars += sum(len(d.page_content) for d in docs)
         papers = ranked_papers(docs)
         papers_seen += len(papers)
@@ -146,7 +197,8 @@ def score(store, rows, k, fetch_k, prefix, use_rerank):
     recall_sum = 0.0
     for r in multi:
         want = {x for x in r["expected_arxiv_id"].split("|") if x}
-        docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k, use_rerank)
+        docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
+                        use_rerank, use_hybrid, name)
         recall_sum += len(want & set(ranked_papers(docs))) / len(want)
 
     def best_dist(rs):   # always dense, so it stays comparable across modes
@@ -166,10 +218,10 @@ def score(store, rows, k, fetch_k, prefix, use_rerank):
     }
 
 
-def detail_report(stores, rows, k, fetch_k, prefix, use_rerank):
+def detail_report(stores, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False):
     """Per-question dump: the input, the expected answer, and what came back."""
     out = [GLOSSARY, "=" * 78,
-           f"PER-QUESTION DETAIL   rerank={use_rerank}  k={k}  fetch_k={fetch_k}",
+           f"PER-QUESTION DETAIL   hybrid={use_hybrid}  rerank={use_rerank}  k={k}  fetch_k={fetch_k}",
            "=" * 78]
     for r in rows:
         want = {x for x in r["expected_arxiv_id"].split("|") if x}
@@ -181,7 +233,8 @@ def detail_report(stores, rows, k, fetch_k, prefix, use_rerank):
             out.append(f"           ids: {', '.join(sorted(want))}")
 
         for name, store in stores.items():
-            docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k, use_rerank)
+            docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
+                        use_rerank, use_hybrid, name)
             papers = ranked_papers(docs)
             if want:
                 found = [p for p in papers if p in want]
@@ -207,6 +260,8 @@ def main():
     ap.add_argument("--fetch-k", type=int, default=30,
                     help="dense candidates to fetch before reranking")
     ap.add_argument("--rerank", action="store_true", help="Cohere cross-encoder rerank")
+    ap.add_argument("--hybrid", action="store_true",
+                    help="fuse dense + BM25 keyword search by reciprocal rank")
     ap.add_argument("--query-prefix", action="store_true")
     ap.add_argument("--detail", action="store_true")
     ap.add_argument("--only", default="", help="comma-separated strategies, e.g. fixed,hierarchical")
@@ -223,16 +278,18 @@ def main():
             continue
         stores[name] = store
         print(f"scoring {name}...", flush=True)
-        results[name] = score(store, rows, args.k, args.fetch_k, prefix, args.rerank)
+        results[name] = score(store, rows, args.k, args.fetch_k, prefix,
+                              args.rerank, args.hybrid, name)
         results[name]["chunks"] = store._collection.count()
 
     if args.detail:
-        text = detail_report(stores, rows, args.k, args.fetch_k, prefix, args.rerank)
+        text = detail_report(stores, rows, args.k, args.fetch_k, prefix,
+                             args.rerank, args.hybrid)
         open("compare_detail_report.txt", "w", encoding="utf-8").write(text + "\n")
         print("wrote compare_detail_report.txt")
 
     out = [GLOSSARY,
-           f"k={args.k}  fetch_k={args.fetch_k}  rerank={args.rerank}  "
+           f"k={args.k}  fetch_k={args.fetch_k}  hybrid={args.hybrid}  rerank={args.rerank}  "
            f"query_prefix={bool(prefix)}  model={RERANK_MODEL if args.rerank else '-'}",
            ""]
     head = (f"{'strategy':<14}{'chunks':>8}{'hit@1':>8}{'hit@3':>8}{'hit@5':>8}"
@@ -256,7 +313,7 @@ def main():
             out.append(f"  {qid}  wanted {want[:40]:<40} got {got}")
 
     text = "\n".join(out)
-    suffix = "_rerank" if args.rerank else ""
+    suffix = ("_hybrid" if args.hybrid else "") + ("_rerank" if args.rerank else "")
     open(f"compare{suffix}_report.txt", "w", encoding="utf-8").write(text + "\n")
     print(text)
 
