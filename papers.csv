@@ -1,0 +1,64 @@
+title,vertical,era,tier,year
+"Foundation Models in Robotics: A Comprehensive Review of Methods, Models, Datasets, Challenges and Future Research Directions",foundation_models,frontier,map,2026
+"Vision-Language-Action Models for Robotics: A Review Towards Real-World Applications",vla,frontier,map,2025
+"An Anatomy of Vision-Language-Action Models: From Modules to Milestones and Challenges",vla,frontier,map,2025
+"Aligning Perception, Reasoning, Modeling and Interaction: A Survey on Physical AI",physical_ai,frontier,map,2025
+"World Model for Robot Learning: A Comprehensive Survey",world_models,frontier,map,2026
+"Towards Forceful Robotic Foundation Models: a Literature Survey",tactile_hardware,frontier,map,2025
+"ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual-Inertial and Multi-Map SLAM",perception,classical,landmark,2020
+"NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis",perception,deep_learning,landmark,2020
+"3D Gaussian Splatting for Real-Time Radiance Field Rendering",perception,deep_learning,landmark,2023
+"Segment Anything",perception,foundation_models,landmark,2023
+"A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning",imitation,classical,landmark,2011
+"Proximal Policy Optimization Algorithms",rl_control,deep_rl,landmark,2017
+"Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor",rl_control,deep_rl,landmark,2018
+"Mastering Diverse Domains through World Models",world_models,deep_rl,landmark,2023
+"Dex-Net 2.0: Deep Learning to Plan Robust Grasps with Synthetic Point Clouds and Analytic Grasp Metrics",manipulation,deep_learning,landmark,2017
+"Diffusion Policy: Visuomotor Policy Learning via Action Diffusion",imitation,deep_learning,landmark,2023
+"Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware",hardware,deep_learning,landmark,2023
+"Mobile ALOHA: Learning Bimanual Mobile Manipulation with Low-Cost Whole-Body Teleoperation",hardware,foundation_models,landmark,2024
+"Universal Manipulation Interface: In-The-Wild Robot Teaching Without In-The-Wild Robots",imitation,foundation_models,landmark,2024
+"Code as Policies: Language Model Programs for Embodied Control",vla,foundation_models,landmark,2022
+"Do As I Can, Not As I Say: Grounding Language in Robotic Affordances",vla,foundation_models,landmark,2022
+"RT-1: Robotics Transformer for Real-World Control at Scale",vla,foundation_models,landmark,2022
+"PaLM-E: An Embodied Multimodal Language Model",vla,foundation_models,landmark,2023
+"RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control",vla,foundation_models,landmark,2023
+"Open X-Embodiment: Robotic Learning Datasets and RT-X Models",vla,foundation_models,landmark,2023
+"Octo: An Open-Source Generalist Robot Policy",vla,foundation_models,landmark,2024
+"OpenVLA: An Open-Source Vision-Language-Action Model",vla,foundation_models,landmark,2024
+"A Vision-Language-Action Flow Model for General Robot Control",vla,foundation_models,landmark,2024
+"a Vision-Language-Action Model with Open-World Generalization",vla,frontier,landmark,2025
+"Gemini Robotics: Bringing AI into the Physical World",vla,frontier,landmark,2025
+"GR00T N1: An Open Foundation Model for Generalist Humanoid Robots",humanoids,frontier,landmark,2025
+"Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World",sim2real,deep_rl,landmark,2017
+"Learning Dexterous In-Hand Manipulation",sim2real,deep_rl,landmark,2018
+"Solving Rubik's Cube with a Robot Hand",sim2real,deep_rl,landmark,2019
+"Learning to Walk in Minutes Using Massively Parallel Deep Reinforcement Learning",locomotion,deep_rl,landmark,2021
+"Isaac Gym: High Performance GPU-Based Physics Simulation For Robot Learning",sim2real,deep_rl,landmark,2021
+"Humanoid-Gym: Reinforcement Learning for Humanoid Robot with Zero-Shot Sim2Real Transfer",humanoids,foundation_models,landmark,2024
+"HumanPlus: Humanoid Shadowing and Imitation from Humans",humanoids,foundation_models,landmark,2024
+"Cosmos World Foundation Model Platform for Physical AI",world_models,frontier,landmark,2025
+"V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning",world_models,frontier,landmark,2025
+"DROID: A Large-Scale In-The-Wild Robot Manipulation Dataset",datasets,foundation_models,landmark,2024
+"LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning",datasets,deep_learning,landmark,2023
+"DIGIT: A Novel Design for a Low-Cost Compact High-Resolution Tactile Sensor with Application to In-Hand Manipulation",tactile_hardware,deep_learning,landmark,2020
+"Sparsh: Self-supervised touch representations for vision-based tactile sensing",tactile_hardware,foundation_models,landmark,2024
+"Closing the Reality Gap: Zero-Shot Sim-to-Real Deployment for Dexterous Force-Based Grasping and Manipulation",sim2real,frontier,gem,2026
+"TactileLab: Sim-to-Real Dexterous Robot Manipulation with Efficient Shear-Sensitive Tactile Simulation",tactile_hardware,frontier,gem,2026
+"Robot Synesthesia: In-Hand Manipulation with Visuotactile Sensing",tactile_hardware,foundation_models,gem,2023
+"Past, Present, and Future of Simultaneous Localization And Mapping: Towards the Robust-Perception Age",perception,classical,basics,2016
+"An Algorithmic Perspective on Imitation Learning",imitation,classical,basics,2018
+"Playing Atari with Deep Reinforcement Learning",rl_control,deep_rl,basics,2013
+"Trust Region Policy Optimization",rl_control,deep_rl,basics,2015
+"Continuous control with deep reinforcement learning",rl_control,deep_rl,basics,2015
+"End-to-End Training of Deep Visuomotor Policies",manipulation,deep_learning,basics,2015
+"Learning Hand-Eye Coordination for Robotic Grasping with Deep Learning and Large-Scale Data Collection",manipulation,deep_learning,basics,2016
+"Sim-to-Real: Learning Agile Locomotion For Quadruped Robots",locomotion,deep_rl,basics,2018
+"Learning agile and dynamic motor skills for legged robots",locomotion,deep_rl,basics,2019
+"A Survey of Embodied AI: From Simulators to Research Tasks",embodied_ai,deep_learning,basics,2021
+"Aligning Cyber Space with Physical World: A Comprehensive Survey on Embodied AI",embodied_ai,foundation_models,basics,2024
+"Attention Is All You Need",ml_basics,foundation_models,basics,2017
+"Denoising Diffusion Probabilistic Models",ml_basics,foundation_models,basics,2020
+"Flow Matching for Generative Modeling",ml_basics,foundation_models,basics,2022
+"An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale",ml_basics,foundation_models,basics,2020
+"Learning Transferable Visual Models From Natural Language Supervision",ml_basics,foundation_models,basics,2021

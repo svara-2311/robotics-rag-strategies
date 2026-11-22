@@ -1,0 +1,18 @@
+.env
+chroma_db*/
+venv/
+__pycache__/
+
+# this project's actual venv + chroma dir
+.venv/
+chroma_bge_small/
+
+# generated inspection output
+*_preview.txt
+
+# generated reports
+*_report.txt
+
+# corpus PDFs (657 MB) - rebuild with: python download_papers.py
+# data/manifest.csv IS tracked, so the corpus is reproducible
+data/*.pdf
