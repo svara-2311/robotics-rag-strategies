@@ -22,6 +22,25 @@ def paper_paths():
                   if p.name[0].isdigit() and p.name not in EXCLUDE)
 
 
+# Long-form sources, ingested under kind='book' so a query can include or
+# exclude them. Titles are hand-written: unlike the papers these have no
+# manifest row, because they are not on arXiv.
+# Titles read off each PDF's own title page, not guessed from the filename:
+# three of these four files are named nothing like their contents, and a wrong
+# title here would be cited verbatim in generated answers.
+BOOKS = {
+    "MR (1).pdf": "Modern Robotics: Mechanics, Planning, and Control (Lynch & Park)",
+    "Tedrake-Aug09.pdf": "Underactuated Robotics (Tedrake, MIT 6.832)",
+    "bookbig.pdf": "Planning Algorithms (LaValle)",
+    "1811.06711v1.pdf": "An Algorithmic Perspective on Imitation Learning (Osa et al.)",
+}
+
+
+def book_paths():
+    """The long-form sources, in a stable order."""
+    return [DATA_DIR / name for name in sorted(BOOKS) if (DATA_DIR / name).exists()]
+
+
 # --- line classification ---------------------------------------------------
 
 HYPHEN_BREAK = re.compile(r"-\n(?=[a-z])")
@@ -73,6 +92,25 @@ def drop_toc_lines(text):
     return "\n".join(ln for ln in text.split("\n") if not DOT_LEADER.search(ln))
 
 
+# A contents list with no dot leaders: a short heading-like line ending in a
+# page number ('9.3.2 Computing the gradient w/ RTRL 70'). Papers rarely carry
+# one, books always do, and left in they become bogus section headings.
+# Book-only, so paper preprocessing stays exactly as it was when the published
+# numbers were measured.
+TOC_TRAILING_PAGE = re.compile(r"^.{0,78}?\s+\d{1,4}$")
+
+
+def drop_numbered_toc(text):
+    out = []
+    for ln in text.split("\n"):
+        s = ln.strip()
+        if (s and len(s) <= HEADING_MAX_LEN and TOC_TRAILING_PAGE.match(s)
+                and len(re.findall(r"[A-Za-z]{2,}", s)) >= 2):
+            continue
+        out.append(ln)
+    return "\n".join(out)
+
+
 def unwrap(text):
     """Join lines that were wrapped by PDF layout; keep the newline where a
     sentence actually ends, so '\\n' comes to mean 'sentence boundary'."""
@@ -90,7 +128,7 @@ def unwrap(text):
     return "\n".join(lines)
 
 
-def clean(text):
+def clean(text, book=False):
     text = unicodedata.normalize("NFKC", text)   # ligature: classiﬁer -> classifier
     # NOTE: welds every line-break hyphen. Repairs ~1130 broken words per 200
     # pages at the cost of mangling ~50 real compounds (model-based ->
@@ -98,6 +136,8 @@ def clean(text):
     # vocabulary only if the comparison shows misses that trace back to it.
     text = HYPHEN_BREAK.sub("", text)            # ob-\nservations -> observations
     text = drop_toc_lines(text)                  # strip table-of-contents entries
+    if book:
+        text = drop_numbered_toc(text)           # ...and the dot-leader-less kind
     text = unwrap(text)                          # sentence-aware line joining
     return re.sub(r"[ \t]+", " ", text).strip()  # collapse space runs
 
@@ -147,10 +187,17 @@ def hard_split(s, max_chars):
     return out
 
 
-def load_and_clean(path):
-    """One Document per page, text cleaned, empty pages dropped."""
+def load_and_clean(path, drop_refs=True):
+    """One Document per page, text cleaned, empty pages dropped.
+
+    drop_refs=False for books. drop_references() cuts from the FIRST
+    'References' heading in the back half onward, which is right for a paper
+    with one bibliography at the end and catastrophic for a book with one per
+    chapter -- it would silently discard everything after chapter N/2.
+    """
     pages = PyPDFLoader(str(path)).load()
     for p in pages:
-        p.page_content = clean(p.page_content)
+        p.page_content = clean(p.page_content, book=not drop_refs)
     # clean() first: drop_references needs headings on their own lines
-    return drop_references([p for p in pages if p.page_content])
+    pages = [p for p in pages if p.page_content]
+    return drop_references(pages) if drop_refs else pages

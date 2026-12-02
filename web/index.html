@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotics RAG · Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- the generator writes LaTeX in its answers; KaTeX typesets it in place.
+     app.js falls back to a Unicode pass if these fail to load. -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>⬢</text></svg>">
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <span class="mark">⬢</span>
+    <span class="name">Robotics RAG</span>
+    <span class="slash">/</span>
+    <span class="tag">pipeline console</span>
+    <span class="keys">cmd + enter to run</span>
+  </header>
+
+  <!-- the flow and its controls are one block: each toggle tray is welded to
+       the bottom of the node it belongs to, sharing its border and state -->
+  <div class="stack">
+    <div class="flow" id="flow"></div>
+    <div class="toggles" id="toggles"></div>
+  </div>
+
+  <div class="askrow">
+    <textarea id="q" placeholder="Ask a question about the corpus…" spellcheck="false" rows="1"></textarea>
+    <button id="run">RUN ▸</button>
+  </div>
+  <div class="qopts" id="qopts"></div>
+
+  <!-- band 3: eval. one card per metric, each carrying its formula. -->
+  <!-- read straight out of eval_grid.json for whatever is selected: nothing
+       here runs an eval, so there is no button and no progress to report -->
+  <div class="evalrow">
+    <div class="metrics" id="metrics"></div>
+  </div>
+
+  <!-- one page, one set of toggles: the panes below show what a single query
+       did, and the table laid over them shows how every configuration scored.
+       A finding lives in the difference between rows, not in one row. -->
+  <div class="lower">
+    <!-- a two position toggle, same control language as the stage options:
+         which side is lit says whether the table is up, so it reads as a
+         state rather than as a button that runs something -->
+    <div class="tabs">
+      <span class="lbl">comparison table</span>
+      <div class="viewtg">
+        <button class="tg on" id="cmpHide">closed</button>
+        <button class="tg" id="cmpShow">open</button>
+      </div>
+      <span class="tabnote" id="tabnote"></span>
+    </div>
+
+    <div class="panes" id="panesView">
+      <section class="pane">
+        <div class="panehead"><span>Answer</span><span id="answerMeta"></span></div>
+        <div class="panebody" id="answerPane"></div>
+      </section>
+      <section class="pane">
+        <div class="panehead"><span>Retrieved context</span><span id="chunkMeta"></span></div>
+        <div class="panebody" id="chunkPane"></div>
+      </section>
+    </div>
+
+  </div>
+
+  <!-- the table is a reference you consult against what is on screen, not a
+       replacement for it: it opens over the panes and closes off the same two
+       position toggle, so the query stays where you left it -->
+  <div class="overlay" id="cmpOverlay" hidden>
+    <section class="pane cmpview" id="cmpView" role="dialog" aria-modal="true"
+             aria-label="comparison table">
+      <div class="panehead">
+        <span id="cmpWhat"></span>
+        <span class="headtools">
+          <button id="cmpAll" class="linkbtn">show all</button>
+          <button id="cmpClose" class="linkbtn close" aria-label="close">esc ✕</button>
+        </span>
+      </div>
+      <div class="panebody" id="cmpBody"></div>
+    </section>
+  </div>
+
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

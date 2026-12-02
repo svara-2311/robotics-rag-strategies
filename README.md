@@ -1,33 +1,109 @@
 # robotics-rag-strategies
 
-RAG over 62 robotics research papers. Built by comparing chunking and retrieval
-strategies against a 43-question eval set, one change at a time.
+RAG over 62 robotics research papers, with four robotics textbooks as a second,
+separately queryable scope. Every chunking and retrieval combination is measured
+against a 43-question eval set, so the configuration the console ships with is
+the one the numbers chose.
+
+What 432 measured configurations showed:
+
+- **Reranking does not improve a ranking so much as invert it.** Without a cross
+  encoder, fixed-size chunking beats hierarchical. With one, the order flips. The
+  best chunking strategy is a property of the retrieval stack, not of the corpus.
+- **The strategy dropped early was the one that won.** Semantic chunking was set
+  aside for costing 2.3x more to ingest with no gain, judged before reranking
+  existed. It ends up matching the best configuration question for question and
+  finding more of the right papers when a question spans several.
+- **More candidates is not better.** Every strategy peaks at a pool of 30 and
+  falls back at 60.
+- **hit@1 is finished at 0.935.** No strategy answers the last two questions, and
+  both turn out to be label ambiguity rather than retrieval failure.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A["62 robotics papers (PDF)"]
-    B["prep.py<br/>clean · unwrap · drop TOC + references"]
-    C["hierarchical chunking<br/>section-bounded, max 1000 chars"]
+    A["62 arXiv papers (PDF)"]
+    A2["4 textbooks (PDF)<br/>1,942 pages"]
+    B["prep.py<br/>clean · unwrap · drop TOC"]
+    B2["drop references<br/>papers only"]
+    C["semantic chunking<br/>embedding-distance breakpoints"]
     D["BAAI/bge-small-en-v1.5<br/>384-dim, local"]
-    E[("Chroma")]
-    F["hybrid search<br/>dense + BM25, fused by RRF → top 30"]
+    E[("Chroma<br/>kind=paper · kind=book")]
+    F["hybrid search<br/>dense + BM25, fused by RRF → top 30<br/>scoped by kind"]
     G["Cohere rerank-v5.0-pro<br/>→ top 10"]
     H["eval<br/>hit@k · MRR · recall@k"]
 
-    A --> B --> C --> D --> E --> F --> G --> H
+    A --> B --> B2 --> C
+    A2 --> B
+    B --> C --> D --> E --> F --> G --> H
 ```
+
+A book has a bibliography per chapter, so the references cut that is right for a
+paper would discard everything after the halfway point. Scope is a metadata
+filter, not a second index: `--scope papers` is the default everywhere, and it
+reproduces the numbers below unchanged.
+
+## Results
+
+Winner over all 432 measured configurations: **semantic chunking, papers scope, hybrid
+retrieval, Cohere reranking, pool 30, k 10, no query prefix**. Fifteen configurations tie
+at the best hit@1 of 0.935, six of those also at MRR 0.962, and recall decides between
+them. All fifteen rerank, and all fifteen go without the query prefix: the best prefixed
+configuration reaches 0.903. Adding the books ties on hit@1 and falls away on MRR.
+
+hit@k and MRR over 31 single-paper questions, recall over 8 multi-paper ones.
+
+| chunking | hit@1 | hit@3 | MRR | recall |
+|---|---|---|---|---|
+| **semantic** | **0.935** | 1.000 | **0.962** | **0.715** |
+| **hierarchical** | **0.935** | 1.000 | **0.962** | 0.544 |
+| fixed | 0.903 | 1.000 | 0.946 | 0.690 |
+
+`hit@k` a chunk from the correct paper appeared in the top k.
+`MRR` 1/rank of the correct paper, averaged. Rank 1 scores 1.0, rank 2 scores 0.5.
+`recall` expected papers found over expected, on questions with several right answers.
+
+Semantic and hierarchical are not merely tied on single-paper ranking, they are identical:
+all 31 questions agree, which is why their hit@1 and MRR match to three decimals at every
+pool size. They separate only where a question has several right answers, and there
+semantic wins three and loses none:
+
+```
+ q33   hierarchical 0.50   semantic 1.00
+ q34   hierarchical 0.33   semantic 1.00
+ q37   hierarchical 0.60   semantic 0.80
+```
+
+hit@1 has nothing left to give. No strategy answers q02 or q04, so an oracle picking the
+best of all three would still score 29 of 31. Neither is a retrieval failure: the expected
+paper is fetched and ranked second or third, beaten by another paper that also answers the
+question. q02 asks about action chunking in ACT and Mobile ALOHA takes it; q04 asks about
+RT-1 and a vision-language-action review takes it. Recall is where the headroom is.
+
+The console defaults to this configuration rather than to a hand-picked favourite, and
+`sweep.py` is what decides it. The cost of choosing semantic over hierarchical is the
+section label: hierarchical chunks are cut on detected headings and carry one, so an
+answer can cite the section it came from, where a semantic answer cites the page. That
+buys 0.171 of recall and gives up nothing on ranking.
+
+All three collections hold the books, so the papers-plus-books scope is selectable for
+any of them. It never wins: adding the books ties hit@1 at best and costs MRR, which is
+what you would expect of a corpus whose extra documents can never be a correct answer.
 
 ## Methodology
 
-Three stages, each adding one component and re-running the same eval.
+Four stages. The first three each add one component and re-run the same eval.
+The fourth stops walking a path and measures the whole space, which is what
+corrects stage 1.
 
 **1. Compare chunking, dense retrieval only.**
-Three strategies behind one interface — fixed-size, semantic (embedding-distance
+Three strategies behind one interface: fixed-size, semantic (embedding-distance
 breakpoints), and hierarchical (section-bounded). All share `prep.py`, so none wins on a
 cleaner corpus. Result: statistically tied, hit@1 within one question of each other.
-Semantic cost 2.3× more to ingest for no gain and was dropped.
+Semantic cost 2.3x more to ingest for no gain, so it was set aside here.
+Stage 4 overturns that: it was judged with no reranker in the stack, which is the one
+condition under which it has nothing to show.
 
 **2. Add Cohere reranking on top of dense retrieval.**
 Over-fetch 30 candidates, let a cross-encoder reorder to 10. This reversed the ranking:
@@ -37,58 +113,160 @@ question and chunk together, which rewards hierarchical's more topically coheren
 **The best chunking strategy depends on the retrieval stack.**
 
 **3. Add hybrid search as the retrieval stage.**
-Dense and BM25 run in parallel and fuse by reciprocal rank — rank-based, because
+Dense and BM25 run in parallel and fuse by reciprocal rank, rank-based because
 L2 distances and BM25 scores are not on a comparable scale. Gains are not additive with
 reranking: both fix the same failure mode (right chunk retrieved, ranked too low), so
 hybrid adds little once reranking is present, but it does lift hit@3 and hit@5 to 1.000.
 
-## Results
+**4. Measure every combination instead of one path through them.**
+Stages 1 to 3 each changed one thing and kept the winner, which means every conclusion
+rests on the stack as it stood at the time. `sweep.py` scores all 432 configurations, so
+a claim can be read off at matched settings rather than across two different stacks.
+Three results follow, and the first two were invisible to the staged walk.
 
-Final configuration — hybrid retrieval + Cohere reranking, 31 single-paper questions:
+Reranking does not improve a ranking so much as invert it. Held at hybrid, pool 30, k 6,
+the order of the chunking strategies flips:
 
-| chunking | hit@1 | hit@3 | hit@5 | MRR |
-|---|---|---|---|---|
-| **hierarchical** | **0.935** | 1.000 | 1.000 | **0.962** |
-| fixed | 0.903 | 1.000 | 1.000 | 0.946 |
+```
+ rerank off     fixed 0.839   ahead of   hierarchical 0.806
+ rerank on      fixed 0.903   behind     hierarchical 0.935
+```
 
-`hit@k` — a chunk from the correct paper appeared in the top k.
-`MRR` — `1/rank` of the correct paper, averaged. Rank 1 → 1.0, rank 2 → 0.5.
+Semantic chunking is not the also-ran stage 1 made it look. With a cross encoder in the
+stack it matches hierarchical exactly on hit@1 and MRR at every pool size, and finds more
+of the expected papers on multi-paper questions. Replaying the cached rankings question by
+question shows the match is literal: the two agree on all 31 single-paper questions, the
+same ones right and the same ones wrong.
 
-Hierarchical chunking is used, ahead by one question on hit@1 and carrying section labels
-that let answers cite the section they came from.
+And more candidates is not better. Every strategy peaks at pool 30 and falls back at 60,
+so the reranker is not simply improving with more to read:
+
+```
+ pool 10   hit@1 0.871
+ pool 30   hit@1 0.935     best
+ pool 60   hit@1 0.903
+```
 
 ## Setup
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install langchain langgraph langchain-chroma chromadb langchain-cohere cohere \
-            ragas pypdf arxiv python-dotenv langchain-huggingface \
-            sentence-transformers langchain-google-genai rank-bm25
+pip install -r requirements.txt
 
-cp .env.example .env     # add COHERE_API_KEY and GOOGLE_API_KEY
+cp .env.example .env     # then fill in the keys
 python download_papers.py
 ```
 
-Embeddings run locally and need no key.
+Embeddings run locally on `BAAI/bge-small-en-v1.5` and need no key. `COHERE_API_KEY`
+is needed only to rerank, and generation needs `GOOGLE_API_KEY`, `GROQ_API_KEY` or both:
+with both, the two are raced and the faster one answers. Retrieval works with no keys at
+all, and the console runs with generation switched off.
 
 ## Running
 
 ```bash
-python ingest.py hierarchical --reset           # chunk → embed → store
+python ingest.py semantic --reset               # chunk → embed → store
+python ingest.py semantic --books               # add the textbooks as kind=book
 python compare.py --hybrid --rerank             # score retrieval
+python compare.py --hybrid --rerank --scope all # ...against papers + books
 python compare.py --hybrid --rerank --detail    # per-question dump
+python server.py                                # UI at localhost:8000
 ```
 
 `ingest.py --limit 3` smoke-tests on three papers. `chunking/preview_chunks.py hierarchical`
 dumps one paper's chunks to read by eye. `inspect_db.py` shows the Chroma internals.
+`--retitle` rewrites book titles from `prep.BOOKS` without re-embedding.
+
+## Console
+
+`server.py` serves a browser console for the same pipeline: pick a chunking strategy,
+corpus scope, retrieval mode, reranking and generation, then ask a question and watch each
+stage report its own time as it completes.
+
+Generation is raced across two providers rather than ordered by preference. One vendor is
+a single point of failure, and a free tier fails in the worst way: it accepts the request
+and answers two minutes later, or not at all. A second Gemini model does not help, because
+the congestion belongs to the vendor, so the second provider is Groq, on different hardware
+at a different company.
+
+```
+ ask provider 1
+     answers within 2.5s   ->  done, one call
+     silent after 2.5s     ->  start provider 2 as well, take the first reply
+```
+
+A healthy query costs one call, and only the slow tail costs two. The order is learned, not
+configured: each provider keeps a moving average of its own latency and the chain sorts by
+it, so a provider having a bad minute drifts to the back within a few queries and returns
+when it recovers. No health probes, which would spend a call to learn something already
+stale. Without `GROQ_API_KEY` the chain falls back to Gemini alone.
+
+One set of toggles drives both halves, because that coupling is the lesson: the same
+control that changes what a query returns also changes what the eval measures. The lower
+region switches between the two readings.
+
+```
+         toggles  ──  one configuration
+            │
+    ┌───────┴────────┐
+    ▼                ▼
+ a query          eval_grid.json
+ answer +         39 questions, known answers
+ retrieved        hit@k · MRR · recall
+ context          looked up, not recomputed
+    │                │
+ what this       whether this
+ config did      config is better
+ on one          in general
+ question
+```
+
+A query is judged by eye and is one data point. The eval scores the configuration, not the
+query: the arithmetic never touches what you typed, so the same toggles always produce the
+same six numbers. `sweep.py` precomputes them for every selectable configuration, so the
+console only ever reads them. Selecting a configuration fills the metric cards from
+`eval_grid.json`, and a toggle opens the table of every configuration measured at the
+current pool, k and scope. Nothing in the browser runs an eval.
+
+```bash
+python sweep.py                   # every configuration without rerank, ~2 min, no API calls
+python sweep.py --rerank          # adds the Cohere half: 234 calls, ~25 min
+python sweep.py --rerank --dry-run   # the plan and its cost, calls nothing
+```
+
+Measured naively the rerank half is 2,340 calls, which a trial key cannot run: Cohere
+allows 10 rerank requests a minute and 1,000 calls a month. Three equivalences bring it
+to 234.
+
+```
+ k truncates                 one run at k=10 contains k=3 and k=6        / 3
+ candidate sets nest         pool 10 inside 30 inside 60                 / 3
+ the cross encoder scores    ranking a subset is the full ranking        / 4
+ pairs, not lists            filtered down to that subset
+```
+
+The third does the heavy lifting. Since each (query, chunk) pair is scored on its own, one
+call ranks the union of the candidate sets from every scope and mode, and each
+configuration reads its answer back as a filter of that ranking. The limit counts requests
+rather than documents, and Cohere takes 1,000 per request, so the widest union here, 156
+documents, still costs one call.
+
+Both claims were checked on this corpus, not assumed: nesting held over 860 retrievals,
+and with a deterministic stand-in for the reranker the batched path reproduced the
+per-configuration path exactly. Rankings are cached in `rerank_cache.json`, so a new
+metric costs nothing to add.
 
 ## Layout
 
 ```
-prep.py                   corpus definition + shared text cleaning
+prep.py                   corpus definition (papers + books) + shared text cleaning
 chunking/chunk_*.py       three strategies, one interface: chunk(pages) -> list[Document]
 ingest.py                 one Chroma collection per strategy
-compare.py                retrieval + scoring, with --hybrid and --rerank
+compare.py                retrieval + scoring, with --hybrid, --rerank and --scope
+sweep.py                  precomputes eval_grid.json, one row per configuration
+server.py                 HTTP + server-sent events behind the console
+providers.py              generation providers, raced and ordered by latency
+web/                      the console: index.html, styles.css, app.js
 config.py                 embeddings, model names, lazy Gemini client
 eval_set.csv              43 questions keyed to arXiv ids
 data/manifest.csv         paper → arxiv_id → filename

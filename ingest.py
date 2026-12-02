@@ -10,12 +10,13 @@ can coexist and compare.py can query them back to back without re-ingesting.
 import argparse
 import csv
 import importlib
+import re
 import time
 
 from langchain_chroma import Chroma
 
 from config import CHROMA_DIR, embeddings
-from prep import DATA_DIR, load_and_clean, paper_paths
+from prep import BOOKS, DATA_DIR, book_paths, load_and_clean, paper_paths
 
 COLLECTIONS = {
     "fixed": "robo_fixed",
@@ -47,13 +48,103 @@ def clean_meta(meta):
     return out
 
 
+def backfill_kind(store, value="paper", batch=2000):
+    """Stamp kind= on chunks that predate the field.
+
+    A metadata-only update, so nothing is re-embedded. Needed because Chroma's
+    where-filter matches on presence: chunks with no 'kind' would be invisible
+    to kind='paper' and the papers-only scope would return nothing.
+    """
+    got = store._collection.get(include=["metadatas"])
+    ids = [i for i, m in zip(got["ids"], got["metadatas"]) if "kind" not in m]
+    metas = [m for m in got["metadatas"] if "kind" not in m]
+    for m in metas:
+        m["kind"] = value
+    for s in range(0, len(ids), batch):
+        store._collection.update(ids=ids[s:s + batch], metadatas=metas[s:s + batch])
+    return len(ids)
+
+
+def restamp_titles(store, batch=2000):
+    """Rewrite book chunk titles from BOOKS, matching on the 'file' field.
+
+    Metadata only, so nothing is re-embedded -- a title is what gets cited in
+    an answer, not part of the vector. Lets BOOKS be corrected without a
+    12-minute re-ingest.
+    """
+    got = store._collection.get(where={"kind": "book"}, include=["metadatas"])
+    ids, metas = [], []
+    for cid, m in zip(got["ids"], got["metadatas"]):
+        want = BOOKS.get(m.get("file"))
+        if want and m.get("title") != want:
+            m["title"] = want
+            ids.append(cid)
+            metas.append(m)
+    for s in range(0, len(ids), batch):
+        store._collection.update(ids=ids[s:s + batch], metadatas=metas[s:s + batch])
+    return len(ids)
+
+
+def ingest_books(store, chunk, collection):
+    """Add the long-form sources under kind='book'."""
+    total, t0 = 0, time.time()
+    for n, path in enumerate(book_paths(), 1):
+        t1 = time.time()
+        try:
+            # books keep their references: see load_and_clean's docstring
+            pages = load_and_clean(path, drop_refs=False)
+            chunks = chunk(pages)
+            if not chunks:
+                print(f"  [{n}] no chunks from {path.name}")
+                continue
+            slug = re.sub(r"[^a-z0-9]+", "-", path.stem.lower()).strip("-")
+            base = {"title": BOOKS.get(path.name, path.stem),
+                    "file": path.name, "kind": "book", "arxiv_id": f"book:{slug}"}
+            ids = []
+            for i, c in enumerate(chunks):
+                from_chunk = {k: c.metadata.get(k) for k in CHUNK_KEEP}
+                c.metadata = clean_meta({**from_chunk, **base})
+                ids.append(f"{slug}-{i}")
+            for s in range(0, len(chunks), BATCH):
+                store.add_documents(chunks[s:s + BATCH], ids=ids[s:s + BATCH])
+            total += len(chunks)
+            print(f"  [{n}] {len(chunks):>5} chunks  {time.time() - t1:>6.1f}s  "
+                  f"{base['title'][:44]}", flush=True)
+        except Exception as exc:
+            print(f"  [{n}] FAILED {path.name}: {type(exc).__name__}: {exc}", flush=True)
+    print(f"\n{total} book chunks added to {collection!r} in {time.time() - t0:.0f}s")
+    print(f"collection now holds: {store._collection.count()} chunks")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("strategy", choices=sorted(COLLECTIONS))
     ap.add_argument("--limit", type=int, help="only the first N papers (smoke test)")
     ap.add_argument("--reset", action="store_true",
                     help="drop this strategy's collection first (other strategies untouched)")
+    ap.add_argument("--books", action="store_true",
+                    help="add the long-form sources under kind='book' and stop")
+    ap.add_argument("--retitle", action="store_true",
+                    help="rewrite book titles from prep.BOOKS, no re-embedding")
     args = ap.parse_args()
+
+    if args.retitle:
+        collection = COLLECTIONS[args.strategy]
+        store = Chroma(collection_name=collection, embedding_function=embeddings,
+                       persist_directory=CHROMA_DIR)
+        print(f"collection={collection}  retitled {restamp_titles(store)} chunks")
+        return
+
+    if args.books:
+        collection = COLLECTIONS[args.strategy]
+        store = Chroma(collection_name=collection, embedding_function=embeddings,
+                       persist_directory=CHROMA_DIR)
+        stamped = backfill_kind(store)
+        print(f"collection={collection}  stamped kind=paper on {stamped} chunks",
+              flush=True)
+        ingest_books(store, importlib.import_module(
+            f"chunking.chunk_{args.strategy}").chunk, collection)
+        return
 
     collection = COLLECTIONS[args.strategy]
     chunk = importlib.import_module(f"chunking.chunk_{args.strategy}").chunk
@@ -89,6 +180,7 @@ def main():
 
             base = {k: row[k] for k in KEEP if row.get(k)}
             base["file"] = path.name
+            base["kind"] = "paper"        # so the scope filter can exclude books
             if str(base.get("year", "")).isdigit():
                 base["year"] = int(base["year"])      # int, so numeric filters work
             ids = []

@@ -93,8 +93,17 @@ def rerank(query, docs, top_n):
             return [docs[r.index] for r in res.results]
         except Exception as exc:
             last_exc = exc
-            if "TooManyRequests" in type(exc).__name__ or "429" in str(exc):
+            name = type(exc).__name__
+            # 429 means the window is full; a timeout or dropped connection
+            # means the request never landed. Both are worth retrying, and a
+            # sweep of hundreds of paced calls will meet the second sooner or
+            # later -- re-raising it throws away everything measured since.
+            if "TooManyRequests" in name or "429" in str(exc):
                 time.sleep(20 * (attempt + 1))      # back off and let the window reset
+                continue
+            if any(w in name for w in ("Timeout", "Connection", "Remote",
+                                       "Protocol", "ServiceUnavailable")):
+                time.sleep(5 * (attempt + 1))
                 continue
             raise
     raise RuntimeError(f"Cohere rerank rate-limited after 4 attempts: "
@@ -109,29 +118,57 @@ def rerank(query, docs, top_n):
 RRF_K = 60
 _bm25_cache = {}
 
+# --- corpus scope ----------------------------------------------------------
+# 'papers' is the default because every eval_set.csv answer is an arXiv paper:
+# the books can never be a correct answer, only a distractor, so scoring the
+# published numbers against them would measure something nobody asked for.
+SCOPES = {"papers": {"kind": "paper"}, "all": None}
+DEFAULT_SCOPE = "papers"
+
+
+def scope_filter(scope):
+    """Chroma where-clause for a corpus scope; None means no filter.
+
+    Relies on EVERY chunk carrying kind=, because Chroma matches a filter on
+    presence: a chunk without the field is invisible to kind='paper'. That is
+    what ingest.backfill_kind() exists to guarantee.
+    """
+    if scope not in SCOPES:
+        raise ValueError(f"scope must be one of {sorted(SCOPES)}, got {scope!r}")
+    return SCOPES[scope]
+
 
 def _tokenize(text):
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def get_bm25(store, name):
-    """Build a BM25 index over this collection's own chunks (once)."""
-    if name not in _bm25_cache:
-        got = store._collection.get(include=["documents", "metadatas"])
+def get_bm25(store, name, scope=DEFAULT_SCOPE):
+    """Build a BM25 index over this collection's own chunks (once).
+
+    Keyed by (collection, scope): BM25 scores depend on corpus statistics --
+    document frequency and average length -- so an index built over papers +
+    books would rank the papers-only slice differently than an index built
+    over the papers alone. Two scopes, two indexes.
+    """
+    key = (name, scope)
+    if key not in _bm25_cache:
+        got = store._collection.get(where=scope_filter(scope),
+                                    include=["documents", "metadatas"])
         ids, docs, metas = got["ids"], got["documents"], got["metadatas"]
         bm25 = BM25Okapi([_tokenize(d) for d in docs])
         by_id = {i: Document(d, metadata=m) for i, d, m in zip(ids, docs, metas)}
-        _bm25_cache[name] = (bm25, ids, by_id)
-    return _bm25_cache[name]
+        _bm25_cache[key] = (bm25, ids, by_id)
+    return _bm25_cache[key]
 
 
-def hybrid_search(store, name, query, fetch_k):
+def hybrid_search(store, name, query, fetch_k, scope=DEFAULT_SCOPE):
     """Dense top-n fused with BM25 top-n by reciprocal rank."""
-    bm25, all_ids, by_id = get_bm25(store, name)
+    bm25, all_ids, by_id = get_bm25(store, name, scope)
 
     # dense -- use the raw collection so we get chunk ids back
     qv = embeddings.embed_query(query)
     dense = store._collection.query(query_embeddings=[qv], n_results=fetch_k,
+                                    where=scope_filter(scope),
                                     include=[])["ids"][0]
 
     # lexical
@@ -147,9 +184,11 @@ def hybrid_search(store, name, query, fetch_k):
     return [by_id[c] for c in best if c in by_id]
 
 
-def retrieve(store, query, k, fetch_k, use_rerank, use_hybrid=False, name=""):
-    pool = (hybrid_search(store, name, query, fetch_k) if use_hybrid
-            else store.similarity_search(query, k=fetch_k if use_rerank else k))
+def retrieve(store, query, k, fetch_k, use_rerank, use_hybrid=False, name="",
+             scope=DEFAULT_SCOPE):
+    pool = (hybrid_search(store, name, query, fetch_k, scope) if use_hybrid
+            else store.similarity_search(query, k=fetch_k if use_rerank else k,
+                                         filter=scope_filter(scope)))
     if use_rerank:
         return rerank(query, pool, k)
     return pool[:k]
@@ -171,7 +210,8 @@ def ranked_papers(docs):
     return order
 
 
-def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name=""):
+def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name="",
+          scope=DEFAULT_SCOPE):
     single = [r for r in rows if r["type"] == "single_paper"]
     multi = [r for r in rows if r["type"] == "multi_paper"]
     absent = [r for r in rows if r["type"] == "not_in_corpus"]
@@ -183,7 +223,7 @@ def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name=""
     for r in single:
         want = r["expected_arxiv_id"]
         docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
-                        use_rerank, use_hybrid, name)
+                        use_rerank, use_hybrid, name, scope)
         chars += sum(len(d.page_content) for d in docs)
         papers = ranked_papers(docs)
         papers_seen += len(papers)
@@ -198,11 +238,12 @@ def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name=""
     for r in multi:
         want = {x for x in r["expected_arxiv_id"].split("|") if x}
         docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
-                        use_rerank, use_hybrid, name)
+                        use_rerank, use_hybrid, name, scope)
         recall_sum += len(want & set(ranked_papers(docs))) / len(want)
 
     def best_dist(rs):   # always dense, so it stays comparable across modes
-        ds = [store.similarity_search_with_score((prefix or "") + r["question"], k=1)[0][1]
+        ds = [store.similarity_search_with_score((prefix or "") + r["question"], k=1,
+                                                 filter=scope_filter(scope))[0][1]
               for r in rs]
         return sum(ds) / len(ds) if ds else float("nan")
 
@@ -218,7 +259,8 @@ def score(store, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False, name=""
     }
 
 
-def detail_report(stores, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False):
+def detail_report(stores, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False,
+                  scope=DEFAULT_SCOPE):
     """Per-question dump: the input, the expected answer, and what came back."""
     out = [GLOSSARY, "=" * 78,
            f"PER-QUESTION DETAIL   hybrid={use_hybrid}  rerank={use_rerank}  k={k}  fetch_k={fetch_k}",
@@ -234,7 +276,7 @@ def detail_report(stores, rows, k, fetch_k, prefix, use_rerank, use_hybrid=False
 
         for name, store in stores.items():
             docs = retrieve(store, (prefix or "") + r["question"], k, fetch_k,
-                        use_rerank, use_hybrid, name)
+                        use_rerank, use_hybrid, name, scope)
             papers = ranked_papers(docs)
             if want:
                 found = [p for p in papers if p in want]
@@ -265,6 +307,8 @@ def main():
     ap.add_argument("--query-prefix", action="store_true")
     ap.add_argument("--detail", action="store_true")
     ap.add_argument("--only", default="", help="comma-separated strategies, e.g. fixed,hierarchical")
+    ap.add_argument("--scope", choices=sorted(SCOPES), default=DEFAULT_SCOPE,
+                    help="papers = arXiv only (default); all = papers + books")
     args = ap.parse_args()
     prefix = BGE_PREFIX if args.query_prefix else ""
 
@@ -279,12 +323,14 @@ def main():
         stores[name] = store
         print(f"scoring {name}...", flush=True)
         results[name] = score(store, rows, args.k, args.fetch_k, prefix,
-                              args.rerank, args.hybrid, name)
-        results[name]["chunks"] = store._collection.count()
+                              args.rerank, args.hybrid, name, args.scope)
+        # chunks actually searchable at this scope, not the whole collection
+        results[name]["chunks"] = len(store._collection.get(
+            where=scope_filter(args.scope), include=[])["ids"])
 
     if args.detail:
         text = detail_report(stores, rows, args.k, args.fetch_k, prefix,
-                             args.rerank, args.hybrid)
+                             args.rerank, args.hybrid, args.scope)
         open("compare_detail_report.txt", "w", encoding="utf-8").write(text + "\n")
         print("wrote compare_detail_report.txt")
 
