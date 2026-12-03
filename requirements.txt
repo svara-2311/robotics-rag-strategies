@@ -23,6 +23,13 @@ httpx==0.28.1            # also the Groq client: its API is OpenAI-compatible
 pypdf==7.1.1
 arxiv==4.1.0
 
+# judged evaluation (ragas_eval.py). openai is here as the judge TRANSPORT,
+# not as a model: ragas reaches Gemini through litellm by default, and the
+# OpenAI-compatible endpoint Gemini also serves avoids that dependency.
+ragas==0.4.4
+openai==3.3.0
+instructor==1.17.0       # ragas uses it for structured judge output
+
 # console
 starlette==1.10.0
 uvicorn==0.54.0

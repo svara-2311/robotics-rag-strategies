@@ -31,8 +31,14 @@ GROQ_URL = "https://api.groq.com/openai/v1"
 # project broke before: gemini-2.5-flash is still listed by Google yet returns
 # NotFound. So name a preference by substring and resolve it against whatever
 # the key can actually see, the first time generation is needed.
-GROQ_PREFERENCE = ("llama-3.3-70b", "llama-3.1-70b", "llama3-70b", "llama-3.3",
-                   "mixtral", "gemma2-9b", "llama")
+# Resolved in order against what the key can see. Groq retired the whole Llama
+# and Mixtral chat line, so the entries that used to lead this list now match
+# nothing -- which is the rot this indirection exists to absorb. The retired
+# names stay at the back in case they return; no bare "llama" catch-all, since
+# that matched meta-llama/llama-prompt-guard, a safety classifier rather than a
+# chat model, and only the exclusion list below stopped it being chosen.
+GROQ_PREFERENCE = ("gpt-oss-120b", "gpt-oss-20b", "qwen3",
+                   "llama-3.3-70b", "llama-3.1-70b", "mixtral", "gemma2-9b")
 _groq_model = None
 
 
@@ -60,7 +66,9 @@ def resolve_groq_model():
                                         "embed")):
                 _groq_model = mid
                 return _groq_model
-    raise RuntimeError(f"no usable Groq chat model among {len(ids)} listed")
+    raise RuntimeError(
+        f"no model matching {GROQ_PREFERENCE} among the {len(ids)} this key "
+        f"can see: {', '.join(sorted(ids))}. Set GROQ_MODEL to override.")
 
 
 def call_groq(prompt, timeout=REQUEST_TIMEOUT):

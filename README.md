@@ -18,6 +18,9 @@ What 432 measured configurations showed:
   falls back at 60.
 - **hit@1 is finished at 0.935.** No strategy answers the last two questions, and
   both turn out to be label ambiguity rather than retrieval failure.
+- **Retrieval is no longer the weak half.** Put a judge on the answers and the
+  retrieved context carries everything the reference needs, while the generator
+  refuses questions whose paper it ranked first.
 
 ## Architecture
 
@@ -90,6 +93,56 @@ buys 0.171 of recall and gives up nothing on ranking.
 All three collections hold the books, so the papers-plus-books scope is selectable for
 any of them. It never wins: adding the books ties hit@1 at best and costs MRR, which is
 what you would expect of a corpus whose extra documents can never be a correct answer.
+
+## What a judge sees
+
+`sweep.py` scores retrieval against paper labels, which is exact and free and
+cannot see whether the answer was any good. `ragas_eval.py` puts an LLM judge on
+the same pipeline and scores the content instead.
+
+```
+ faithfulness        0.889    every claim in the answer supported by the context
+ answer_relevancy    0.730    the answer addresses the question asked
+ context_recall      1.000    every claim of the reference present in the context
+ answer_correctness  0.671    the answer is right, against eval_set's reference
+```
+
+Nine single-paper questions, judged by `openai/gpt-oss-20b` on answers Gemini
+generated. The two kinds of metric disagree in a way that relocates the problem:
+
+```
+ q12   hit@1 1    relevancy 0.00    "The sources do not provide details on..."
+ q17   hit@1 1    relevancy 0.00    "The sources do not provide details on..."
+ q02   hit@1 0    relevancy 0.95    a correct answer from the "wrong" paper
+```
+
+The first two retrieved the expected paper into rank 1 and then declined to
+answer from it. Every retrieval metric here scores them as successes. The third
+is the question stage 4 called label ambiguity, and the judge agrees without
+being told: the answer is relevant even though the label says the retrieval
+missed. With `context_recall` at 1.000 across all nine, the context already
+holds what the reference needs, so what is left to fix lives after retrieval.
+
+Judged metrics cost what exact ones do not. One question is 9 judge calls and
+about 15,000 tokens, because a metric is not one call: faithfulness extracts
+the answer's claims and then verifies each, answer_relevancy generates three
+questions back from the answer, and context_precision asks about every
+retrieved chunk separately, which is 10 calls at k=10 and half the bill on its
+own. So this runs over one configuration rather than all 432, and
+`context_precision` is opt-in.
+
+```bash
+python ragas_eval.py --dry-run                    # the plan and its cost
+python ragas_eval.py --sample 25                  # keeps the question-type mix
+python ragas_eval.py --judge gemini-3.5-flash-lite
+```
+
+The judge is always a different vendor from the generator, so no model grades
+its own work, and which vendor does which job follows how each free tier runs
+out: Gemini meters daily calls, so it generates; Groq meters daily tokens, so
+it judges. Verdicts are cached by (metric, judge, inputs) and the run stops
+cleanly on a spent allowance, so a pass resumes where it stopped instead of
+restarting.
 
 ## Methodology
 
@@ -264,6 +317,7 @@ chunking/chunk_*.py       three strategies, one interface: chunk(pages) -> list[
 ingest.py                 one Chroma collection per strategy
 compare.py                retrieval + scoring, with --hybrid, --rerank and --scope
 sweep.py                  precomputes eval_grid.json, one row per configuration
+ragas_eval.py             judged evaluation: faithfulness, relevancy, correctness
 server.py                 HTTP + server-sent events behind the console
 providers.py              generation providers, raced and ordered by latency
 web/                      the console: index.html, styles.css, app.js

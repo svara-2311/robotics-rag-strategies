@@ -61,6 +61,7 @@ HEDGE_DELAY = 2.5
 TOTAL_BUDGET = 50        # seconds for the whole race, however many providers
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")   # value lives in .env, never in code
+MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY")   # judge for ragas_eval.py
 
 
 def get_llm(temperature=0, model=None, **kwargs):
