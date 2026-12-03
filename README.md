@@ -9,8 +9,14 @@ the one the numbers chose rather than the one that sounded reasonable.
  corpus      62 arXiv papers, plus 4 textbooks as a separate queryable scope
  measured    432 configurations, retrieval scored exactly and for free
  judged      25 questions scored by an LLM on the answers themselves
- console     localhost:8000, where one set of toggles drives both halves
+ console     one set of toggles drives both halves
 ```
+
+**[Open the console](https://svara-2311.github.io/robotics-rag-strategies/)**
+. No install. Every knob moves and all 432 measured configurations respond.
+Eight questions are recorded as real runs through the pipeline below, each one
+across all three chunking strategies, so the retrieved chunks genuinely change
+as you switch. To ask a question nobody has asked yet, clone it and run it.
 
 ## Findings
 
@@ -260,6 +266,38 @@ dumps one paper's chunks to read by eye. `inspect_db.py` shows the Chroma intern
 `--retitle` rewrites book titles from `prep.BOOKS` without re-embedding.
 
 ## Console
+
+The console runs two ways from one codebase.
+
+```
+  hosted, nothing to install        local, everything live
+  ────────────────────────────      ────────────────────────────
+  every toggle                      every toggle
+  all 432 measured configs          all 432 measured configs
+  the judged scores                 the judged scores
+  8 questions, really run,          any question you can type
+    replayed from a recording
+```
+
+`build_demo.py` writes the hosted version into `docs/`. It is not a second
+implementation: each recorded query is captured from `server.run_stream`, the
+same generator the live server iterates, and `web/app.js` replays those events
+through the handlers that render a live one.
+
+Eight questions are recorded, not all 43, because a demo is watched rather
+than worked through. They were chosen to show different behaviour rather than
+more of the same: a paper answered cleanly, a question spanning several
+papers, one whose answer is mostly equations, and one the corpus cannot answer
+at all, where the right result is a refusal. Each is recorded across the three
+chunking strategies with the reranker on and off, which is the axis the
+project is about. Any other configuration says it was not recorded rather than
+showing a near miss as though it belonged there.
+
+```bash
+python build_demo.py             # retrieval, reusing answers already produced
+python build_demo.py --generate  # also generate missing answers, costs calls
+```
+
 
 `server.py` serves a browser console for the same pipeline: pick a chunking strategy,
 corpus scope, retrieval mode, reranking and generation, then ask a question and watch each

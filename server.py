@@ -189,7 +189,9 @@ def scope_counts(store):
     return out
 
 
-async def meta(request):
+def meta_payload():
+    """Everything the page needs to describe the pipeline. Split from the
+    endpoint so build_demo.py can write the same object to a file."""
     counts, by_kind = {}, {}
     for label, collection in COLLECTIONS.items():
         try:
@@ -200,7 +202,7 @@ async def meta(request):
             counts[label] = None
             by_kind[label] = {}
     rows = eval_rows()
-    return JSONResponse({
+    return {
         "collections": COLLECTIONS,
         "counts": counts,
         "by_kind": by_kind,
@@ -216,23 +218,30 @@ async def meta(request):
             "multi": sum(1 for r in rows if r["type"] == "multi_paper"),
             "absent": sum(1 for r in rows if r["type"] == "not_in_corpus"),
         },
-    })
+    }
 
 
-async def grid(request):
+async def meta(request):
+    return JSONResponse(meta_payload(), headers={"Cache-Control": NO_CACHE})
+
+
+def grid_payload():
     """The precomputed eval grid, or an empty list before sweep.py has run.
 
-    Read from disk on every request, so a sweep finishing while the console is
+    Read from disk on every call, so a sweep finishing while the console is
     open only needs a reload, not a restart.
     """
     path = HERE / "results" / "eval_grid.json"
     try:
-        rows = json.loads(path.read_text(encoding="utf-8"))
+        return {"rows": json.loads(path.read_text(encoding="utf-8"))}
     except FileNotFoundError:
-        rows = []
+        return {"rows": []}
     except (ValueError, OSError) as exc:
-        return JSONResponse({"rows": [], "error": f"{type(exc).__name__}: {exc}"})
-    return JSONResponse({"rows": rows}, headers={"Cache-Control": NO_CACHE})
+        return {"rows": [], "error": f"{type(exc).__name__}: {exc}"}
+
+
+async def grid(request):
+    return JSONResponse(grid_payload(), headers={"Cache-Control": NO_CACHE})
 
 
 def run_stream(p):
@@ -359,7 +368,7 @@ def run_stream(p):
         yield sse("error", {"message": f"{type(exc).__name__}: {exc}"})
 
 
-async def judged(request):
+def judged_payload():
     """The judged scores, keyed exactly as the grid is.
 
     ragas_eval.py writes one row per configuration it judged, under the same
@@ -369,11 +378,11 @@ async def judged(request):
     """
     path = HERE / "results" / "ragas_report.json"
     if not path.exists():
-        return JSONResponse({"rows": []}, headers={"Cache-Control": NO_CACHE})
+        return {"rows": []}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        return JSONResponse({"rows": [], "error": f"{type(exc).__name__}: {exc}"})
+        return {"rows": [], "error": f"{type(exc).__name__}: {exc}"}
     rows = [{"key": key, "judge": row.get("judge"),
              "generator": row.get("generator"),
              "questions": row.get("aggregate_over") or row.get("questions"),
@@ -381,7 +390,31 @@ async def judged(request):
              "measured": row.get("measured"),
              "metrics": row.get("aggregate") or {}}
             for key, row in data.items()]
-    return JSONResponse({"rows": rows}, headers={"Cache-Control": NO_CACHE})
+    return {"rows": rows}
+
+
+async def judged(request):
+    return JSONResponse(judged_payload(), headers={"Cache-Control": NO_CACHE})
+
+
+def retrieve_for(question, strategy, use_rerank, opts):
+    """The documents one configuration retrieves, outside the event stream.
+
+    build_demo.py needs the documents to generate an answer against, and
+    run_stream yields trimmed previews rather than the documents themselves.
+    """
+    collection = COLLECTIONS[strategy]
+    store = get_store(collection)
+    scope = opts.get("scope", DEFAULT_SCOPE)
+    query = (BGE_PREFIX if opts.get("prefix") == "1" else "") + question
+    pool_n = int(opts.get("pool", 30))
+    k = int(opts.get("k", DEFAULT_K))
+    if opts.get("mode", "hybrid") == "hybrid":
+        pool = hybrid_search(store, collection, query, pool_n, scope)
+    else:
+        pool = store.similarity_search(query, k=pool_n if use_rerank else k,
+                                       filter=scope_filter(scope))
+    return rerank(query, pool, k) if use_rerank else pool[:k]
 
 
 async def run(request):

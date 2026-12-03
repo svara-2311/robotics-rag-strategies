@@ -588,9 +588,12 @@ function setStage(id, state, ms, detail) {
   } else if (state === 'done') {
     node.classList.add('done');
     tray.classList.add('done');
-    if (ms != null) {
+    // A replayed stage has a detail but no honest duration. Showing the
+    // detail without a time beats showing '0ms', which claims one.
+    if (ms != null || detail) {
       node.classList.add('timed');
-      node.querySelector('.ms').textContent = `${fmtMs(ms)}${detail ? ` · ${detail}` : ''}`;
+      node.querySelector('.ms').textContent =
+        [ms != null ? fmtMs(ms) : null, detail || null].filter(Boolean).join(' · ');
     }
   } else if (state === 'failed') {
     node.classList.add('failed');
@@ -864,15 +867,15 @@ function run() {
     pool: S.pool, k: S.k, rerank: S.rerank ? '1' : '0', gen: S.gen ? '1' : '0',
   });
 
-  source = new EventSource(`/api/run?${params}`);
+  /* One set of handlers, two sources. Live they are fed by an EventSource;
+     on a static host they are fed by a recorded run, which build_demo.py
+     captured from this very stream. Keeping the handlers in one place is
+     what makes a recording render exactly like the real thing. */
+  const on = {};
 
-  source.addEventListener('stage', (e) => {
-    const d = JSON.parse(e.data);
-    setStage(d.id, d.state, d.ms, d.detail);
-  });
+  on.stage = (d) => setStage(d.id, d.state, d.ms, d.detail);
 
-  source.addEventListener('chunks', (e) => {
-    const d = JSON.parse(e.data);
+  on.chunks = (d) => {
     state.chunks = d.chunks;
     $('chunkPane').innerHTML = renderChunks(d.chunks);
     $('chunkMeta').textContent =
@@ -880,32 +883,107 @@ function run() {
     if (!S.gen) {
       $('answerPane').innerHTML = state.graded || '<div class="empty">generation off</div>';
     }
-  });
+  };
 
-  source.addEventListener('graded', (e) => {
-    state.graded = gradedHtml(JSON.parse(e.data));
+  on.graded = (d) => {
+    state.graded = gradedHtml(d);
     $('answerPane').innerHTML = state.graded + ($('answerPane').dataset.body || '');
     typeset($('answerPane'));
-  });
+  };
 
-  source.addEventListener('answer', (e) => {
-    const d = JSON.parse(e.data);
+  on.answer = (d) => {
     const body = renderAnswer(d.text, d.failed);
     $('answerPane').dataset.body = body;
     $('answerPane').innerHTML = state.graded + body;
     typeset($('answerPane'));
-    $('answerMeta').textContent = d.model ? `${d.model} · ${fmtMs(d.ms)}` : 'failed';
-  });
+    // a replayed answer carries no generation time of its own, and '0ms'
+    // would claim one. No number is the honest rendering of no measurement.
+    $('answerMeta').textContent = d.model
+      ? (d.ms ? `${d.model} · ${fmtMs(d.ms)}` : d.model) : 'failed';
+  };
 
-  source.addEventListener('error', (e) => {
-    let msg = 'connection lost';
-    try { msg = JSON.parse(e.data).message; } catch (_) {}
-    $('answerPane').innerHTML = `<div class="err">${esc(msg)}</div>`;
+  on.error = (d) => {
+    $('answerPane').innerHTML = `<div class="err">${esc((d && d.message)
+      || 'connection lost')}</div>`;
     finish();
-  });
+  };
 
+  on.done = finish;
+
+  if (window.DEMO) { replay(q, on); return; }
+
+  source = new EventSource(`/api/run?${params}`);
+  ['stage', 'chunks', 'graded', 'answer', 'error'].forEach((name) => {
+    source.addEventListener(name, (e) => {
+      let d = null;
+      try { d = JSON.parse(e.data); } catch (_) { /* transport error */ }
+      on[name](d);
+    });
+  });
   source.addEventListener('done', finish);
   source.onerror = () => finish();
+}
+
+/* ------------------------------------------------------ recorded demo */
+/* On a static host there is no /api/run, so a query is answered from a run
+ * build_demo.py recorded through the real pipeline. The events are replayed
+ * into the same handlers a live stream feeds, with the stage timings the
+ * recording carries, capped so the reranker's six seconds do not have to be
+ * sat through twice. */
+let DEMO_RUNS = {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* A recording exists for the three chunking strategies with the reranker on
+ * or off. Any other configuration says so, rather than showing a near miss
+ * as though it were this configuration's own output. */
+function notRecorded(q) {
+  const asked = String(q).toLowerCase();
+  const here = Object.keys(DEMO_RUNS)
+    .filter((key) => key.endsWith(`||${asked}`))
+    .map((key) => key.split('||')[0]);
+  if (!here.length) {
+    return 'That question is not in the recorded set. Pick one of the '
+      + `${new Set(Object.keys(DEMO_RUNS).map((k) => k.split('||')[1])).size} `
+      + 'below, or clone the repo and run python server.py to ask your own.';
+  }
+  return 'Not recorded at this configuration. This demo holds the three '
+    + 'chunking strategies with the reranker on or off, at pool 30, k 10, '
+    + 'papers only. Clone the repo and run python server.py for the rest.';
+}
+
+async function replay(q, on) {
+  const id = DEMO_RUNS[`${configKey()}||${String(q).toLowerCase()}`];
+  if (!id) { on.error({ message: notRecorded(q) }); return; }
+  let rec;
+  try {
+    rec = await fetch(`data/runs/${id}.json`).then((r) => r.json());
+  } catch (_) {
+    on.error({ message: 'could not load the recording' });
+    return;
+  }
+  let answered = false;
+  for (const ev of rec.events) {
+    const isAnswer = ev.event === 'answer'
+      || (ev.event === 'stage' && ev.data.id === 'answer');
+    if (isAnswer && !S.gen) continue;        // the toggle still means something
+    const fn = on[ev.event];
+    // a finished stage waits out its own measured time, so the pipeline
+    // animates at something like its real pace instead of flashing past
+    const held = ev.event === 'stage' && ev.data.state === 'done'
+      ? Math.min(ev.data.ms || 0, 700) : 90;
+    await sleep(held);
+    if (fn) fn(ev.data);
+    if (ev.event === 'answer') answered = true;
+  }
+  // retrieval was recorded here but no answer was: say which, rather than
+  // leaving the pane on 'working' forever
+  if (S.gen && !answered) {
+    on.stage({ id: 'answer', state: 'skipped' });
+    $('answerPane').innerHTML = ($('answerPane').dataset.body = '')
+      || `<div class="empty">no answer recorded at this configuration.
+          the retrieved context is this configuration's own.</div>`;
+    finish();
+  }
 }
 
 function finish() {
@@ -923,6 +1001,10 @@ buildFlow();
 buildQuestions();
 render();
 $('kRetrieval').querySelector('.trophy').innerHTML = ICON.win;
+if (window.DEMO) {
+  document.querySelector('.keys').innerHTML =
+    '<span class="demopill">recorded</span> clone to ask your own';
+}
 $('answerPane').innerHTML = '<div class="empty">no run yet</div>';
 $('chunkPane').innerHTML = '<div class="empty">no run yet</div>';
 
@@ -954,13 +1036,29 @@ $('q').addEventListener('keydown', (e) => {
    grid, and whatever ragas_eval.py has judged. The judged set is allowed to
    be empty -- it usually is, since every row of it costs API calls -- so a
    failure there must not take the console down with it. */
-fetch('/api/meta').then((r) => r.json()).then((m) => {
+/* A static host serves the three payloads as files next to the page; the
+   live server serves them from /api. The page is identical either way. */
+const API = window.DEMO
+  ? { meta: 'data/meta.json', grid: 'data/grid.json', judged: 'data/judged.json' }
+  : { meta: '/api/meta', grid: '/api/grid', judged: '/api/judged' };
+
+fetch(API.meta).then((r) => r.json()).then((m) => {
   META = { ...META, ...m };
   return Promise.all([
-    fetch('/api/grid').then((r) => r.json()).catch(() => ({ rows: [] })),
-    fetch('/api/judged').then((r) => r.json()).catch(() => ({ rows: [] })),
+    fetch(API.grid).then((r) => r.json()).catch(() => ({ rows: [] })),
+    fetch(API.judged).then((r) => r.json()).catch(() => ({ rows: [] })),
+    window.DEMO ? fetch('data/runs/index.json').then((r) => r.json())
+      .catch(() => ({})) : Promise.resolve({}),
+    window.DEMO ? fetch('data/questions.json').then((r) => r.json())
+      .catch(() => []) : Promise.resolve([]),
   ]);
-}).then(([g, j]) => {
+}).then(([g, j, runs, qs]) => {
+  DEMO_RUNS = runs || {};
+  if (window.DEMO && qs.length) {
+    QUESTIONS.length = 0;
+    qs.forEach((row) => QUESTIONS.push(row.text));
+    buildQuestions();
+  }
   const byKey = new Map(GRID.map((r) => [r.key, r]));
   (g.rows || []).forEach((r) => byKey.set(r.key, r));
   GRID = [...byKey.values()];

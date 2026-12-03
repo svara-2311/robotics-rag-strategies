@@ -260,6 +260,14 @@ body {
 .trophy { display: inline-flex; width: 11px; height: 11px; margin-right: 6px;
           vertical-align: -1px; color: var(--blue); }
 .trophy svg { width: 100%; height: 100%; }
+
+/* the static build says so in the header: every number on the page is real,
+   but a query is replayed from a recording rather than run */
+.demopill {
+    font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em;
+    text-transform: uppercase; background: var(--blue); color: #06162b;
+    border-radius: 4px; padding: 3px 7px; font-weight: 700; margin-right: 7px;
+}
 /* lit, the button is already blue: the cup would disappear into it */
 .evalkind .tg.on .trophy { color: var(--blue); }
 .evalkind .tg:not(.on) .trophy { opacity: .55; }

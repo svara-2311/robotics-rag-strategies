@@ -16,3 +16,7 @@ chroma_bge_small/
 # corpus PDFs (657 MB) - rebuild with: python download_papers.py
 # data/manifest.csv IS tracked, so the corpus is reproducible
 data/*.pdf
+
+# build_demo.py's own answer cache: regenerable, and the recordings in docs/
+# already carry every answer the demo shows
+results/demo_answers.json
