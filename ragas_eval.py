@@ -58,7 +58,8 @@ import providers
 import server
 from compare import BGE_PREFIX, COLLECTIONS, DEFAULT_SCOPE, load_eval, retrieve
 from config import (CHROMA_DIR, FALLBACK_MODELS, GEMINI_MODEL, GOOGLE_API_KEY,
-                    GROQ_API_KEY, MISTRAL_API_KEY, embeddings)
+                    GROQ_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY,
+                    embeddings)
 
 # ragas reaches Gemini through litellm by default, and neither litellm nor
 # jsonref is installed here, so that path raises before it sends anything.
@@ -68,6 +69,7 @@ from config import (CHROMA_DIR, FALLBACK_MODELS, GEMINI_MODEL, GOOGLE_API_KEY,
 GEMINI_OPENAI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 GROQ_OPENAI_URL = "https://api.groq.com/openai/v1"
 MISTRAL_OPENAI_URL = "https://api.mistral.ai/v1"
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
 # Judge and generator are different vendors, on purpose: no model grades its
 # own work. Which way round is forced by how the two free tiers run out.
@@ -222,23 +224,27 @@ def pace(client, min_interval, meter):
 
 
 def judge_endpoint(model):
-    """(base_url, api_key, vendor) for a judge model id.
+    """(base_url, api_key, key_name, model_id) for a judge model id.
 
-    All three vendors speak the OpenAI wire format, so one transport serves
-    them all and the model id picks. gemini* goes to Google, mistral* and its
-    siblings to Mistral, and anything else to Groq, whose ids carry a family
-    prefix (openai/gpt-oss-120b, qwen/qwen3.8-27b).
+    Every vendor here speaks the OpenAI wire format, so one transport serves
+    them all and the id picks. An "openrouter:" prefix is explicit because
+    OpenRouter ids and Groq ids both look like family/model and could not
+    otherwise be told apart; gemini* goes to Google, mistral* and its siblings
+    direct to Mistral, and anything else to Groq.
     """
+    if model.startswith("openrouter:"):
+        return (OPENROUTER_URL, OPENROUTER_API_KEY, "OPENROUTER_API_KEY",
+                model.split(":", 1)[1])
     if model.startswith("gemini"):
-        return GEMINI_OPENAI_URL, GOOGLE_API_KEY, "GOOGLE_API_KEY"
+        return GEMINI_OPENAI_URL, GOOGLE_API_KEY, "GOOGLE_API_KEY", model
     if any(model.startswith(p) for p in ("mistral", "ministral", "magistral",
                                          "codestral")):
-        return MISTRAL_OPENAI_URL, MISTRAL_API_KEY, "MISTRAL_API_KEY"
-    return GROQ_OPENAI_URL, GROQ_API_KEY, "GROQ_API_KEY"
+        return MISTRAL_OPENAI_URL, MISTRAL_API_KEY, "MISTRAL_API_KEY", model
+    return GROQ_OPENAI_URL, GROQ_API_KEY, "GROQ_API_KEY", model
 
 
 def build_judge(model, meter, interval=JUDGE_INTERVAL):
-    base_url, api_key, key_name = judge_endpoint(model)
+    base_url, api_key, key_name, model_id = judge_endpoint(model)
     if not api_key:
         raise SystemExit(f"{key_name} is needed to judge with {model}; "
                          f"set it in .env")
@@ -263,7 +269,7 @@ def build_judge(model, meter, interval=JUDGE_INTERVAL):
     client = pace(OpenAI(api_key=api_key, base_url=base_url,
                          max_retries=6, timeout=90), interval, meter)
     extra = {"max_tokens": JUDGE_MAX_TOKENS}
-    if "gpt-oss" in model:
+    if "gpt-oss" in model_id:
         # gpt-oss reasons before answering and the reasoning is never read, but
         # it is billed and it counts against a tokens-per-day cap. Asking for
         # low effort is what brings one judged question down to ~3,600 output
@@ -271,7 +277,7 @@ def build_judge(model, meter, interval=JUDGE_INTERVAL):
         # difference between a pass finishing and hitting the wall. Groq-only
         # parameter, so it goes nowhere near the Gemini endpoint.
         extra["reasoning_effort"] = "low"
-    return llm_factory(model, provider="openai", client=client, **extra)
+    return llm_factory(model_id, provider="openai", client=client, **extra)
 
 
 def judged(cache, name, score_fn, inputs, judge_model):

@@ -1,78 +1,86 @@
 {
   "semantic|papers|hybrid|pool30|k10|rerank|plain|7052+5811": {
     "aggregate": {
-      "answer_correctness": 0.67097524964267,
-      "answer_relevancy": 0.729858402269727,
-      "context_recall": 1.0,
-      "faithfulness": 0.8888888888888888,
-      "refusal": 1.0,
+      "answer_correctness": 0.6797045256478694,
+      "answer_relevancy": 0.8182497464069698,
+      "context_precision": 0.7053741496334011,
+      "context_recall": 0.8412698412698413,
+      "faithfulness": 0.9386435786435786,
+      "refusal": 0.75,
       "semantic_similarity": 0.8535918093273478
     },
     "by_question": {
       "q01": {
-        "answer_correctness": 0.5994397233777455,
+        "answer_correctness": 0.7244397233777455,
         "answer_relevancy": 0.9140231212754008,
-        "context_precision": 0.9888888888779013,
+        "context_precision": 0.8041666666465626,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.8977588935109819
       },
       "q02": {
-        "answer_correctness": null,
-        "answer_relevancy": 0.9544624017323172,
-        "context_precision": 0.99999999999,
+        "answer_correctness": 0.5467256856587004,
+        "answer_relevancy": 0.9150719596673976,
+        "context_precision": 0.8333333333166666,
         "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on token"
         },
-        "faithfulness": 0.5625,
-        "semantic_similarity": 0.8046572747655338
+        "faithfulness": 1.0,
+        "semantic_similarity": 0.7751380367524489
       },
       "q03": {
-        "answer_correctness": 0.5611530610319488,
-        "answer_relevancy": 0.8627213762197408,
+        "answer_correctness": 0.5739735738524616,
+        "answer_relevancy": 0.8480475094602052,
+        "context_precision": 0.9999999999,
         "context_recall": 1.0,
-        "faithfulness": 0.8333333333333334,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.9112789107944623
       },
       "q05": {
-        "answer_correctness": 0.8991821580091732,
-        "answer_relevancy": 0.9834283189871877,
+        "answer_correctness": 0.661086919913935,
+        "answer_relevancy": 0.9999999999999996,
+        "context_precision": 0.8766666666491333,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.9300619653700257
       },
       "q08": {
-        "answer_correctness": 0.6032932207196096,
-        "answer_relevancy": 0.9590369972810122,
+        "answer_correctness": 0.8949598873862763,
+        "answer_relevancy": 0.9487062702891963,
+        "context_precision": 0.9999999999875,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.913172882878438
       },
       "q10": {
-        "answer_correctness": 0.648310060115684,
-        "answer_relevancy": 0.9994334124141478,
+        "answer_correctness": 0.5963620081676321,
+        "answer_relevancy": 0.9896160742937165,
+        "context_precision": 0.8666666666377778,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.9568766040991
       },
       "q12": {
-        "answer_correctness": 0.37123579941619744,
+        "answer_correctness": 0.43373579941619744,
         "answer_relevancy": 0.0,
-        "context_recall": 1.0,
-        "faithfulness": 0.5,
+        "context_precision": 0.0,
+        "context_recall": 0.5,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.7349431976647898
       },
       "q15": {
-        "answer_correctness": 0.7919954793465347,
-        "answer_relevancy": 0.8690713962710989,
+        "answer_correctness": 0.9150724024234578,
+        "answer_relevancy": 0.9565252792086274,
+        "context_precision": 0.8055555555287036,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.8602896096938314
       },
       "q17": {
-        "answer_correctness": 0.6205291333232233,
+        "answer_correctness": 0.6919577047517946,
         "answer_relevancy": 0.0,
+        "context_precision": 0.9999999999,
         "context_recall": 1.0,
         "faithfulness": 0.6666666666666666,
         "semantic_similarity": 0.767830819007179
@@ -80,180 +88,193 @@
       "q20": {
         "answer_correctness": 0.9436386114439126,
         "answer_relevancy": 0.9810109979789546,
+        "context_precision": 0.9999999999833333,
         "context_recall": 1.0,
         "faithfulness": 1.0,
         "semantic_similarity": 0.7745544457756502
       },
       "q22": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.3188456162696237,
+        "answer_relevancy": 0.8928830649086548,
+        "context_precision": 0.19999999998,
+        "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 0.6,
         "semantic_similarity": 0.7753824650784948
       },
       "q24": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.5755462454961016,
+        "answer_relevancy": 0.8537637858045587,
+        "context_precision": 0.4972222222122777,
+        "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.8021849819844059
       },
       "q27": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.8122237224944022,
+        "answer_relevancy": 0.971951291452224,
+        "context_precision": 0.8849999999823,
+        "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.9155615566442751
       },
       "q29": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.5312771763200578,
+        "answer_relevancy": 0.7689176745819841,
+        "context_precision": 0.8708333333188194,
+        "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.925108705280231
       },
       "q32": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.5842689486621487,
+        "answer_relevancy": 0.8742826126775555,
+        "context_precision": 0.9999999999666667,
+        "context_recall": 0.6666666666666666,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 0.6666666666666666,
         "semantic_similarity": 0.8370757946485952
       },
       "q33": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.8315085688300867,
+        "answer_relevancy": 0.9357986825610403,
+        "context_precision": 0.8333333332916666,
+        "context_recall": 1.0,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.9260342753203471
       },
       "q34": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.44048206167581117,
+        "answer_relevancy": 0.7223299115134388,
+        "context_precision": 0.24999999999166667,
+        "context_recall": 0.75,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 0.96,
         "semantic_similarity": 0.7941863112193737
       },
       "q35": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.5876400626267237,
+        "answer_relevancy": 0.8058173988816301,
+        "context_precision": 0.49999999995,
+        "context_recall": 0.75,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 0.8181818181818182,
         "semantic_similarity": 0.8505602505068954
       },
       "q36": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.8386749120903915,
+        "answer_relevancy": 0.9037843658594481,
+        "context_precision": 0.99999999999,
+        "context_recall": 0.5,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.854699648361566
       },
       "q37": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.9403446074296977,
+        "answer_relevancy": 0.9102582549511121,
+        "context_precision": 0.474999999988125,
+        "context_recall": 0.5,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.9192731665608962
       },
       "q38": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.8188453461407734,
+        "answer_relevancy": 0.9605481999683221,
+        "context_precision": 0.9484126983968915,
+        "context_recall": 0.5,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.8429489521306615
       },
       "q39": {
-        "answer_correctness": null,
-        "answer_relevancy": null,
-        "context_recall": null,
+        "answer_correctness": 0.5589111398360261,
+        "answer_relevancy": 0.9449801788802968,
+        "context_precision": 0.0,
+        "context_recall": 0.5,
         "errors": {
           "answer_correctness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "answer_relevancy": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "context_recall": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
           "faithfulness": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens"
         },
-        "faithfulness": null,
+        "faithfulness": 1.0,
         "semantic_similarity": 0.7356445593441047
       },
       "q40": {
         "error": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
-        "refusal": null
+        "refusal": 1.0
       },
       "q41": {
         "refusal": 1.0
       },
       "q42": {
         "error": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
-        "refusal": null
+        "refusal": 0.0
       },
       "q43": {
         "error": "InstructorRetryException: Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01kp1xkzaeft8s2pk1z0bjvbqt` service tier `on_demand` on tokens",
-        "refusal": null
+        "refusal": 1.0
       }
     },
     "config": {
@@ -269,11 +290,11 @@
       "gemini-3.5-flash-lite"
     ],
     "generator": "gemini",
-    "judge": "openai/gpt-oss-20b",
-    "judge_calls": 81,
-    "judge_tokens": 120335,
+    "judge": "openrouter:mistralai/mistral-small-3.2-24b-instruct",
+    "judge_calls": 365,
+    "judge_tokens": 543413,
     "label": "semantic \u00b7 papers \u00b7 hybrid \u00b7 rerank \u00b7 k10 \u00b7 pool30",
-    "measured": "2026-12-03 09:03",
+    "measured": "2026-12-03 10:18",
     "questions": 26
   }
 }

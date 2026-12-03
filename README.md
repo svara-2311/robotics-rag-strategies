@@ -18,9 +18,9 @@ What 432 measured configurations showed:
   falls back at 60.
 - **hit@1 is finished at 0.935.** No strategy answers the last two questions, and
   both turn out to be label ambiguity rather than retrieval failure.
-- **Retrieval is no longer the weak half.** Put a judge on the answers and the
-  retrieved context carries everything the reference needs, while the generator
-  refuses questions whose paper it ranked first.
+- **Retrieval is no longer the weak half.** Judge the answers and the generator
+  refuses two questions whose paper it ranked first, and answers one about a
+  paper the corpus does not contain, citing chunks for it.
 
 ## Architecture
 
@@ -98,51 +98,65 @@ what you would expect of a corpus whose extra documents can never be a correct a
 
 `sweep.py` scores retrieval against paper labels, which is exact and free and
 cannot see whether the answer was any good. `ragas_eval.py` puts an LLM judge on
-the same pipeline and scores the content instead.
+the same pipeline and scores the content instead. Twenty-five questions, every
+multi-paper and not-in-corpus one kept and single-paper thinned.
 
 ```
- faithfulness        0.889    every claim in the answer supported by the context
- answer_relevancy    0.730    the answer addresses the question asked
- context_recall      1.000    every claim of the reference present in the context
- answer_correctness  0.671    the answer is right, against eval_set's reference
+ faithfulness        0.939    every claim in the answer supported by the context
+ answer_relevancy    0.818    the answer addresses the question asked
+ context_precision   0.705    the useful chunks are the ones ranked high
+ context_recall      0.841    every claim of the reference present in the context
+ answer_correctness  0.680    the answer is right, against eval_set's reference
+ refusal             0.750    declines the four questions the corpus cannot answer
 ```
 
-Nine single-paper questions, judged by `openai/gpt-oss-20b` on answers Gemini
-generated. The two kinds of metric disagree in a way that relocates the problem:
+Three things here are invisible to every retrieval metric in this project.
+
+**The generator refuses questions it retrieved correctly.** q12 and q17 score
+hit@1 = 1 and answer_relevancy 0.000. On q17 the context was perfect, recall
+1.000, and the answer opens "The sources do not provide details on how that
+specific paper achieved sim-to-real transfer" before describing the method
+anyway. The retrieval metrics call both of these successes.
+
+**One answer is confidently wrong about a paper that is not in the corpus.**
+q42 asks what RT-H adds. RT-H is not in the 62 papers, and the right answer is
+to say so, which the pipeline does on three of the four such questions. On this
+one it produced a specific hierarchical-policy description and cited `[1, 2]`
+for it. Reranking cannot see this, hit@k cannot see this, and a reader cannot
+see it either, because it looks exactly like the answers that are right.
+
+**Content recall splits on question type where label recall only hinted at it.**
 
 ```
- q12   hit@1 1    relevancy 0.00    "The sources do not provide details on..."
- q17   hit@1 1    relevancy 0.00    "The sources do not provide details on..."
- q02   hit@1 0    relevancy 0.95    a correct answer from the "wrong" paper
+                    single-paper   multi-paper
+ context_recall            0.964         0.646
+ context_precision         0.760         0.626
+ faithfulness              0.948         0.931
 ```
 
-The first two retrieved the expected paper into rank 1 and then declined to
-answer from it. Every retrieval metric here scores them as successes. The third
-is the question stage 4 called label ambiguity, and the judge agrees without
-being told: the answer is relevant even though the label says the retrieval
-missed. With `context_recall` at 1.000 across all nine, the context already
-holds what the reference needs, so what is left to fix lives after retrieval.
+Stage 4 found recall@k the weakest number and multi-paper questions the place
+with headroom. This says the same thing about the text rather than the labels:
+on a single-paper question the retrieved chunks already contain essentially
+everything the reference answer needs, and on a multi-paper question a third of
+it is missing. The ranking is not the problem; the coverage is.
 
-Judged metrics cost what exact ones do not. One question is 9 judge calls and
-about 15,000 tokens, because a metric is not one call: faithfulness extracts
-the answer's claims and then verifies each, answer_relevancy generates three
-questions back from the answer, and context_precision asks about every
-retrieved chunk separately, which is 10 calls at k=10 and half the bill on its
-own. So this runs over one configuration rather than all 432, and
-`context_precision` is opt-in.
+Judged metrics cost what exact ones do not. One question is 19 judge calls and
+about 26,000 tokens, because a metric is not one call: faithfulness extracts the
+answer's claims and then verifies each, answer_relevancy generates three
+questions back from the answer, and context_precision asks about every retrieved
+chunk separately, which is 10 calls at k=10 and half the bill on its own. So
+this runs over one configuration rather than all 432.
 
 ```bash
-python ragas_eval.py --dry-run                    # the plan and its cost
-python ragas_eval.py --sample 25                  # keeps the question-type mix
-python ragas_eval.py --judge gemini-3.5-flash-lite
+python ragas_eval.py --dry-run     # the plan and its cost, calls nothing
+python ragas_eval.py --sample 25   # 25 questions keeping the type mix
+python ragas_eval.py --judge gemini-3.5-flash-lite --metrics faithfulness
 ```
 
 The judge is always a different vendor from the generator, so no model grades
-its own work, and which vendor does which job follows how each free tier runs
-out: Gemini meters daily calls, so it generates; Groq meters daily tokens, so
-it judges. Verdicts are cached by (metric, judge, inputs) and the run stops
-cleanly on a spent allowance, so a pass resumes where it stopped instead of
-restarting.
+its own work. Verdicts are cached by metric, judge and inputs, and a run stops
+cleanly when a provider's allowance is spent rather than grinding into it, so a
+pass resumes where it stopped instead of restarting.
 
 ## Methodology
 

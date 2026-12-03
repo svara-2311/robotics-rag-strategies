@@ -3,9 +3,17 @@
     "model": "gemini-3.5-flash-lite",
     "text": "Diffusion Policy represents a robot's visuomotor policy as a conditional denoising diffusion process that infers an action-score gradient conditioned on visual observations [1]. This approach helps with multimodal demonstrations because learning the gradient of the action-score function allows the policy to express arbitrary normalizable distributions, including multimodal action distributions [1]."
   },
+  "semantic|papers|hybrid|pool30|k10|rerank|plain|7052+5811|gemini|q02|52548f35e0bc": {
+    "model": "gemini-3.5-flash-lite",
+    "text": "Action chunking is a technique where a policy predicts a sequence of future actions as a single unit (or chunk) rather than generating a single action at each timestep [1, 6]. \n\nIt helps by:\n* Reducing compounding errors, lowering the effective task horizon, and modeling non-Markovian behavior from human demonstrations [6, 7, 9].\n* Improving trajectory coherence, reducing per-step policy inference latency, and flexibly handling hardware delays (such as between mobile bases and arms) [1].\n* Easing the burden of high-frequency action prediction while ensuring smooth, stable control and bridging low-level motor commands with high-level objectives [2]."
+  },
   "semantic|papers|hybrid|pool30|k10|rerank|plain|7052+5811|gemini|q03|3071199fee63": {
     "model": "gemini-3.5-flash-lite",
     "text": "Mobile ALOHA adds a mobile base and a whole-body teleoperation interface to the original ALOHA system [1]. Co-training with static ALOHA datasets helps by boosting performance on mobile manipulation tasks\u2014increasing success rates by up to 90% [1], improving data efficiency [4], preventing overfitting in low-data regimes [3], and helping policies generalize better to out-of-distribution scenarios [3]."
+  },
+  "semantic|papers|hybrid|pool30|k10|rerank|plain|7052+5811|gemini|q04|d3e125db8e11": {
+    "model": "gemini-3.5-flash-lite",
+    "text": "RT-1 takes a history of images and natural language instructions as input, and outputs discretized base and arm actions [2, 3, 4]. It was trained on a large dataset of 130,000 real-world robotic demonstration episodes covering over 700 tasks, collected over 17 months using 13 robots [1, 5, 6]."
   },
   "semantic|papers|hybrid|pool30|k10|rerank|plain|7052+5811|gemini|q05|96f517f80653": {
     "model": "gemini-3.5-flash-lite",
