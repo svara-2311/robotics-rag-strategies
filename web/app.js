@@ -196,6 +196,20 @@ const METRICS = [
   ['chunk prec', 'chunk_prec', 'correct-paper chunks / k, averaged'],
 ];
 
+/* The judged metrics are a different kind of number and the cards say so by
+   sitting behind their own switch: these cost API calls, come from an LLM
+   reading the answer, and exist for the configurations ragas_eval.py was
+   pointed at rather than for all 432. */
+const JUDGED_METRICS = [
+  ['faithful', 'faithfulness', 'answer claims the context supports'],
+  ['relevancy', 'answer_relevancy', 'the answer addresses the question'],
+  ['ctx prec', 'context_precision', 'useful chunks ranked high'],
+  ['ctx recall', 'context_recall', 'reference claims present in context'],
+  ['correct', 'answer_correctness', 'against the reference answer'],
+  ['similarity', 'semantic_similarity', 'cosine to the reference, no judge'],
+  ['refusal', 'refusal', 'declines out-of-corpus questions'],
+];
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -316,13 +330,27 @@ function render() {
      an unmeasured one goes blank. That is the coupling the page exists to
      show -- a control that changes the measurement, not just the output. */
   {
-    const known = findRun(configKey());
-    paintMetrics(known ? known.metrics : null);
+    const known = paintMetrics();
+    $('kRetrieval').classList.toggle('on', evalKind === 'retrieval');
+    $('kJudged').classList.toggle('on', evalKind === 'judged');
     /* Nothing in the browser can measure a missing configuration, so the note
-       names the command that would. The rerank half is the usual reason: it
-       is the only part of the grid that costs API calls. */
+       names the command that would. For the grid the rerank half is the usual
+       reason, being the only part that costs API calls; for the judged set
+       almost everything is missing, because every row of it costs them. */
     let gap = '';
-    if (!known) {
+    if (evalKind === 'judged') {
+      if (!known) {
+        gap = JUDGED.length
+          ? `not judged at this configuration: python ragas_eval.py --sample 25`
+          : 'nothing judged yet: python ragas_eval.py --sample 25';
+      } else {
+        /* the vendor prefix is routing, not identity: the reader wants the
+           model that formed the opinion */
+        const model = String(known.judge || '').split('/').pop();
+        gap = `${known.questions} questions judged by ${model}`
+          + (known.refusals ? `, ${known.refusals} refusal checks` : '');
+      }
+    } else if (!known) {
       const anyRerank = GRID.some((r) => r.key.includes('|rerank|'));
       if (!GRID.length) gap = 'no grid yet: run python sweep.py';
       else if (S.rerank && !anyRerank) gap = 'rerank is not in the grid: python sweep.py --rerank';
@@ -333,14 +361,31 @@ function render() {
   }
 }
 
-function paintMetrics(m) {
-  $('metrics').innerHTML = METRICS.map(([name, key, formula]) => {
+function paintCards(defs, m, decimals = 3) {
+  const el = $('metrics');
+  el.style.setProperty('--cols', defs.length);
+  el.innerHTML = defs.map(([name, key, formula]) => {
     const v = m ? m[key] : null;
-    const shown = v == null ? '·' : (key === 'papers_per_q' ? v.toFixed(1) : v.toFixed(3));
+    const places = key === 'papers_per_q' ? 1 : decimals;
+    const shown = v == null ? '·' : v.toFixed(places);
     return `<div class="metric${v == null ? ' pending' : ''}">
-      <div class="top"><span class="n">${name}</span><span class="v">${shown}</span></div>
-      <div class="f">${formula}</div></div>`;
+      <div class="top"><span class="n">${esc(name)}</span><span class="v">${shown}</span></div>
+      <div class="f">${esc(formula)}</div></div>`;
   }).join('');
+}
+
+/* Both card sets read the same configuration key, because ragas_eval.py writes
+   its rows under the key sweep.py already uses. One lookup, two tables. */
+function paintMetrics() {
+  const key = configKey();
+  if (evalKind === 'judged') {
+    const row = findJudged(key);
+    paintCards(JUDGED_METRICS, row ? row.metrics : null);
+    return row;
+  }
+  const row = findRun(key);
+  paintCards(METRICS, row ? row.metrics : null);
+  return row;
 }
 
 /* ------------------------------------------------------- eval results */
@@ -357,6 +402,9 @@ function paintMetrics(m) {
    localStorage -- a stale row from an older flow would only show up as a
    configuration the grid cannot explain. */
 let GRID = [];
+let JUDGED = [];                 /* one row per configuration ragas_eval scored */
+let evalKind = 'retrieval';      /* which card set the band is showing */
+const findJudged = (key) => JUDGED.find((r) => r.key === key);
 
 /* The identity of a configuration is spelled the same here as in sweep.py's
    row_key, because that string is the only thing joining the two: the console
@@ -750,7 +798,6 @@ function finish() {
 buildFlow();
 buildQuestions();
 render();
-paintMetrics(null);
 $('answerPane').innerHTML = '<div class="empty">no run yet</div>';
 $('chunkPane').innerHTML = '<div class="empty">no run yet</div>';
 
@@ -759,6 +806,10 @@ $('cmpShow').onclick = () => showCompare(true);
 $('cmpHide').onclick = () => showCompare(false);
 $('cmpClose').onclick = () => showCompare(false);
 $('cmpAll').onclick = () => { cmpAll = !cmpAll; renderCompare(); };
+
+const setKind = (kind) => { evalKind = kind; render(); };
+$('kRetrieval').onclick = () => setKind('retrieval');
+$('kJudged').onclick = () => setKind('judged');
 
 /* the usual two ways out of an overlay, so it never feels like a trap */
 $('cmpOverlay').onclick = (e) => {
@@ -774,12 +825,20 @@ $('q').addEventListener('keydown', (e) => {
 
 /* Load the precomputed grid, then the locally measured rows on top of it.
    Keys depend on META.by_kind, so meta has to land first. */
+/* Three reads at startup and nothing after: the corpus counts, the measured
+   grid, and whatever ragas_eval.py has judged. The judged set is allowed to
+   be empty -- it usually is, since every row of it costs API calls -- so a
+   failure there must not take the console down with it. */
 fetch('/api/meta').then((r) => r.json()).then((m) => {
   META = { ...META, ...m };
-  return fetch('/api/grid').then((r) => r.json());
-}).then((g) => {
+  return Promise.all([
+    fetch('/api/grid').then((r) => r.json()).catch(() => ({ rows: [] })),
+    fetch('/api/judged').then((r) => r.json()).catch(() => ({ rows: [] })),
+  ]);
+}).then(([g, j]) => {
   const byKey = new Map(GRID.map((r) => [r.key, r]));
   (g.rows || []).forEach((r) => byKey.set(r.key, r));
   GRID = [...byKey.values()];
+  JUDGED = j.rows || [];
   render();
 }).catch(() => render());

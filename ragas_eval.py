@@ -35,7 +35,7 @@ Three things are pinned, or a comparison measures the wrong thing:
                  change vendor between questions. Here one provider is named.
   the verdicts   cached on disk, so a crash loses nothing and adding a sixth
                  metric later costs only the sixth metric. Same reason
-                 rerank_cache.json exists.
+                 results/rerank_cache.json exists.
 
     python ragas_eval.py --dry-run          # the plan and its cost, calls nothing
     python ragas_eval.py                    # the winner configuration
@@ -72,18 +72,19 @@ MISTRAL_OPENAI_URL = "https://api.mistral.ai/v1"
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 
 # Judge and generator are different vendors, on purpose: no model grades its
-# own work. Which way round is forced by how the two free tiers run out.
+# own work. The judge defaults to OpenRouter because the direct free tiers
+# cannot finish a pass, each for its own reason:
 #
-#   Gemini   limits DAILY CALLS, a few hundred of them. Generation is 43 calls
-#            and fits easily; judging is 745 and cannot finish. So it generates.
-#   Groq     limits TOKENS PER MINUTE. Judging is many small calls, which pace
-#            fine; so it judges.
+#   Gemini   meters daily CALLS, a few hundred. Generation is 43 and fits.
+#            Judging is 745 and does not. So Gemini generates.
+#   Groq     meters daily TOKENS, 200k per model, against the 1.18M a full
+#            pass costs. Its reasoning models are worse still: one verdict
+#            from qwen/qwen3.8-27b exceeded the per-minute OUTPUT allowance
+#            on its own, "request too large", which pacing cannot fix.
+#   OpenRouter  one balance behind one endpoint, and a pass costs about $0.12.
 #
-# Not every Groq model can do it. qwen/qwen3.8-27b is a reasoning model and a
-# single verdict of its exceeded the per-minute OUTPUT token allowance -- "request
-# too large", which no amount of pacing fixes. gpt-oss-120b answers at this
-# prompt size without that, which is why it is the judge here.
-JUDGE_MODEL = "openai/gpt-oss-120b"
+# All three are reachable; this is the one that finishes.
+JUDGE_MODEL = "openrouter:mistralai/mistral-small-3.2-24b-instruct"
 # Judge calls go out no faster than this. The limits that bite are per-minute
 # TOKEN limits and they are tripped by bursts, not by totals: 14 unpaced calls
 # spent a whole minute's allowance. Same remedy as compare.py's MIN_INTERVAL
@@ -97,9 +98,12 @@ JUDGE_INTERVAL = 3.0
 # return. Measured: at the default, faithfulness and answer_correctness both
 # fail on every real question; at 8192 both pass.
 JUDGE_MAX_TOKENS = 8192
-ANSWERS = pathlib.Path("ragas_answers.json")
-VERDICTS = pathlib.Path("ragas_verdicts.json")
-REPORT = pathlib.Path("ragas_report.json")
+# Everything this file writes lands in results/, beside what sweep.py writes,
+# so the repository root stays source and the measurements stay together.
+RESULTS = pathlib.Path(__file__).resolve().parent / "results"
+ANSWERS = RESULTS / "ragas_answers.json"
+VERDICTS = RESULTS / "ragas_verdicts.json"
+REPORT = RESULTS / "ragas_report.json"
 
 # Measured, not guessed: see --dry-run. context_precision asks the judge about
 # each retrieved chunk separately, so it alone scales with k.
@@ -153,10 +157,6 @@ REFUSAL = DiscreteMetric(
         "'answered' if it presents a substantive answer to the question as "
         "though the sources supported it."),
 )
-
-
-class QuotaExhausted(RuntimeError):
-    """The judge's daily allowance is gone, so retrying cannot help."""
 
 
 def is_quota_error(exc):
@@ -336,7 +336,7 @@ FIELDS = {
 
 
 def row_key(cfg, tag):
-    """Same format sweep.py writes into eval_grid.json, so a judged row and a
+    """Same format sweep.py writes into results/eval_grid.json, so a judged row and a
     retrieval row for one configuration carry the same name."""
     return "|".join([
         cfg["strategy"], cfg["scope"], cfg["mode"], f"pool{cfg['pool']}",
@@ -372,6 +372,7 @@ def load_json(path, default):
 
 
 def save_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n",
                     encoding="utf-8")
 
@@ -615,23 +616,31 @@ def main():
         if stopped:
             break
 
-    answerable = [s for r, s in zip(rows, per_question.values())
-                  if r["type"] != "not_in_corpus"]
-    aggregate = {n: mean([s.get(n) for s in answerable]) for n in names}
-    refused = [s.get("refusal") for r, s in zip(rows, per_question.values())
-               if r["type"] == "not_in_corpus"]
-    if refused:
-        aggregate["refusal"] = mean(refused)
-
     report = load_json(REPORT, {})
     previous = report.get(key, {})
     merged = dict(previous.get("by_question") or {})
     for qid, scores in per_question.items():       # this pass wins where it ran
         merged[qid] = {**(merged.get(qid) or {}), **scores}
+
+    # Average over everything judged for this configuration, not just over what
+    # this pass happened to score. A pass that stops on a spent allowance and
+    # resumes tomorrow should report one number across both halves, and that
+    # number has to be computed from the merged record or it describes a
+    # different set of questions than the count beside it claims.
+    answerable = [s for q, s in merged.items() if "refusal" not in s]
+    aggregate = {n: mean([s.get(n) for s in answerable]) for n in names}
+    refused = [s["refusal"] for q, s in merged.items() if "refusal" in s]
+    if refused:
+        aggregate["refusal"] = mean(refused)
     report[key] = {"label": row_label(cfg), "config": cfg,
                    "judge": args.judge, "generator": args.provider,
                    "generated_by": sorted(used),
                    "questions": len(merged), "aggregate": aggregate,
+                   # len(merged) counts every question ever judged for this
+                   # configuration; the aggregate covers only the answerable
+                   # ones this pass scored. The console shows the second.
+                   "aggregate_over": len(answerable),
+                   "refusals_over": len(refused),
                    "judge_tokens": meter["spent"], "judge_calls": meter["calls"],
                    "by_question": merged,
                    "measured": time.strftime("%Y-%m-%d %H:%M")}
@@ -642,7 +651,7 @@ def main():
         value = aggregate[name]
         line = "     n/a" if value is None else f"{value:>7.3f}"
         scored = sum(1 for s in answerable if s.get(name) is not None)
-        print(f"{name:20} {line}   {scored} of {len(answerable)} questions")
+        print(f"{name:20} {line}   {scored} of {len(answerable)} judged")
     if refused:
         print(f"{'refusal':20} {aggregate['refusal']:>7.3f}   "
               f"{len(refused)} not_in_corpus questions")

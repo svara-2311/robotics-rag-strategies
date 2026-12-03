@@ -1,11 +1,18 @@
 # robotics-rag-strategies
 
-RAG over 62 robotics research papers, with four robotics textbooks as a second,
-separately queryable scope. Every chunking and retrieval combination is measured
+RAG over 62 robotics research papers, built to answer one question: which
+chunking and retrieval choices actually matter? Every combination is measured
 against a 43-question eval set, so the configuration the console ships with is
-the one the numbers chose.
+the one the numbers chose rather than the one that sounded reasonable.
 
-What 432 measured configurations showed:
+```
+ corpus      62 arXiv papers, plus 4 textbooks as a separate queryable scope
+ measured    432 configurations, retrieval scored exactly and for free
+ judged      25 questions scored by an LLM on the answers themselves
+ console     localhost:8000, where one set of toggles drives both halves
+```
+
+## Findings
 
 - **Reranking does not improve a ranking so much as invert it.** Without a cross
   encoder, fixed-size chunking beats hierarchical. With one, the order flips. The
@@ -57,15 +64,16 @@ configuration reaches 0.903. Adding the books ties on hit@1 and falls away on MR
 
 hit@k and MRR over 31 single-paper questions, recall over 8 multi-paper ones.
 
-| chunking | hit@1 | hit@3 | MRR | recall |
-|---|---|---|---|---|
-| **semantic** | **0.935** | 1.000 | **0.962** | **0.715** |
-| **hierarchical** | **0.935** | 1.000 | **0.962** | 0.544 |
-| fixed | 0.903 | 1.000 | 0.946 | 0.690 |
+```
+                   hit@1   hit@3     MRR   recall
+ semantic          0.935   1.000   0.962    0.715    <- ships
+ hierarchical      0.935   1.000   0.962    0.544
+ fixed             0.903   1.000   0.946    0.690
 
-`hit@k` a chunk from the correct paper appeared in the top k.
-`MRR` 1/rank of the correct paper, averaged. Rank 1 scores 1.0, rank 2 scores 0.5.
-`recall` expected papers found over expected, on questions with several right answers.
+ hit@k    a chunk from the correct paper appeared in the top k
+ MRR      1/rank of the correct paper, averaged; rank 2 scores 0.50
+ recall   expected papers found over expected, where several are right
+```
 
 Semantic and hierarchical are not merely tied on single-paper ranking, they are identical:
 all 31 questions agree, which is why their hit@1 and MRR match to three decimals at every
@@ -224,10 +232,15 @@ cp .env.example .env     # then fill in the keys
 python download_papers.py
 ```
 
-Embeddings run locally on `BAAI/bge-small-en-v1.5` and need no key. `COHERE_API_KEY`
-is needed only to rerank, and generation needs `GOOGLE_API_KEY`, `GROQ_API_KEY` or both:
-with both, the two are raced and the faster one answers. Retrieval works with no keys at
-all, and the console runs with generation switched off.
+Embeddings run locally on `BAAI/bge-small-en-v1.5` and need no key, so retrieval
+works with nothing configured and the console runs with generation switched off.
+
+```
+ COHERE_API_KEY       reranking only
+ GOOGLE_API_KEY       generation
+ GROQ_API_KEY         generation, raced against Gemini; the faster one answers
+ OPENROUTER_API_KEY   the judge in ragas_eval.py, about $0.12 for a full pass
+```
 
 ## Running
 
@@ -237,6 +250,8 @@ python ingest.py semantic --books               # add the textbooks as kind=book
 python compare.py --hybrid --rerank             # score retrieval
 python compare.py --hybrid --rerank --scope all # ...against papers + books
 python compare.py --hybrid --rerank --detail    # per-question dump
+python sweep.py --rerank                        # score all 432, writes results/
+python ragas_eval.py --sample 25                # judge the answers, writes results/
 python server.py                                # UI at localhost:8000
 ```
 
@@ -273,31 +288,36 @@ control that changes what a query returns also changes what the eval measures. T
 region switches between the two readings.
 
 ```
-         toggles  ──  one configuration
-            │
-    ┌───────┴────────┐
-    ▼                ▼
- a query          eval_grid.json
- answer +         39 questions, known answers
- retrieved        hit@k · MRR · recall
- context          looked up, not recomputed
-    │                │
- what this       whether this
- config did      config is better
- on one          in general
+              toggles  ──  one configuration
+                 │
+    ┌────────────┼────────────┐
+    ▼            ▼            ▼
+ a query     eval_grid     ragas_report
+ answer +    43 questions  25 questions
+ retrieved   hit@k · MRR   faithfulness
+ context     recall        relevancy · correctness
+    │            │            │
+ what this   whether the   whether the
+ config did  retrieval     answer was
+ on one      was right     any good
  question
 ```
 
-A query is judged by eye and is one data point. The eval scores the configuration, not the
-query: the arithmetic never touches what you typed, so the same toggles always produce the
-same six numbers. `sweep.py` precomputes them for every selectable configuration, so the
-console only ever reads them. Selecting a configuration fills the metric cards from
-`eval_grid.json`, and a toggle opens the table of every configuration measured at the
-current pool, k and scope. Nothing in the browser runs an eval.
+A query is judged by eye and is one data point. The scored bands judge the
+configuration instead: the arithmetic never touches what you typed, so the same
+toggles always produce the same numbers. Both are precomputed and only read by
+the browser, which runs no eval of its own.
+
+The eval band carries a two-position switch because the two sets are not the
+same kind of number. **Retrieval** is exact, free and present for all 432
+configurations. **Judge** costs API calls and exists only where `ragas_eval.py`
+was pointed, so selecting any other configuration shows dots and the command
+that would fill them. Keeping them behind one switch rather than side by side
+is also what keeps the page to a single screen.
 
 ```bash
-python sweep.py                   # every configuration without rerank, ~2 min, no API calls
-python sweep.py --rerank          # adds the Cohere half: 234 calls, ~25 min
+python sweep.py                      # every configuration without rerank, ~2 min, no API calls
+python sweep.py --rerank             # adds the Cohere half: 234 calls, ~25 min
 python sweep.py --rerank --dry-run   # the plan and its cost, calls nothing
 ```
 
@@ -325,19 +345,31 @@ metric costs nothing to add.
 
 ## Layout
 
+Source at the root, measurements in `results/`, nothing generated in between.
+
 ```
-prep.py                   corpus definition (papers + books) + shared text cleaning
-chunking/chunk_*.py       three strategies, one interface: chunk(pages) -> list[Document]
-ingest.py                 one Chroma collection per strategy
-compare.py                retrieval + scoring, with --hybrid, --rerank and --scope
-sweep.py                  precomputes eval_grid.json, one row per configuration
-ragas_eval.py             judged evaluation: faithfulness, relevancy, correctness
-server.py                 HTTP + server-sent events behind the console
-providers.py              generation providers, raced and ordered by latency
-web/                      the console: index.html, styles.css, app.js
-config.py                 embeddings, model names, lazy Gemini client
-eval_set.csv              43 questions keyed to arXiv ids
-data/manifest.csv         paper → arxiv_id → filename
+ building the index
+   prep.py              corpus definition (papers + books) + shared text cleaning
+   chunking/chunk_*.py  three strategies, one interface: chunk(pages) -> [Document]
+   ingest.py            one Chroma collection per strategy
+
+ measuring it
+   compare.py           retrieval + scoring, with --hybrid, --rerank and --scope
+   sweep.py             every configuration, scored exactly -> eval_grid.json
+   ragas_eval.py        the answers, scored by a judge -> ragas_report.json
+   eval_set.csv         43 questions, keyed to arXiv ids, with reference answers
+
+ the console
+   server.py            HTTP + server-sent events
+   providers.py         generation providers, raced and ordered by latency
+   web/                 index.html, styles.css, app.js
+   config.py            embeddings, model names, lazy Gemini client
+
+ results/               what the two evals wrote, and their caches
+ data/manifest.csv      paper -> arxiv_id -> filename
 ```
 
-Corpus PDFs are not tracked; `download_papers.py` rebuilds them from `data/manifest.csv`.
+Corpus PDFs are not tracked; `download_papers.py` rebuilds them from
+`data/manifest.csv`. Both evals cache their expensive half, `rerank_cache.json`
+for Cohere and `ragas_verdicts.json` for the judge, so re-running costs only
+what has actually changed.

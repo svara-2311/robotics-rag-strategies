@@ -30,8 +30,8 @@ import providers
 from compare import (BGE_PREFIX, COLLECTIONS, DEFAULT_SCOPE, SCOPES,
                      hybrid_search, ranked_papers, rerank, retrieve,
                      scope_filter)
-from config import (CHROMA_DIR, EMBED_MODEL, FALLBACK_MODELS, GEMINI_MODEL,
-                    RERANK_MODEL, embeddings, get_llm)
+from config import (CHROMA_DIR, EMBED_MODEL, GEMINI_MODEL, RERANK_MODEL,
+                    embeddings)
 
 HERE = pathlib.Path(__file__).resolve().parent
 WEB = HERE / "web"
@@ -204,7 +204,7 @@ async def grid(request):
     Read from disk on every request, so a sweep finishing while the console is
     open only needs a reload, not a restart.
     """
-    path = HERE / "eval_grid.json"
+    path = HERE / "results" / "eval_grid.json"
     try:
         rows = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -338,6 +338,31 @@ def run_stream(p):
         yield sse("error", {"message": f"{type(exc).__name__}: {exc}"})
 
 
+async def judged(request):
+    """The judged scores, keyed exactly as the grid is.
+
+    ragas_eval.py writes one row per configuration it judged, under the same
+    key sweep.py uses, so the console looks both up with one key. Only the
+    aggregates are sent: the per-question detail is large and the band shows
+    averages.
+    """
+    path = HERE / "results" / "ragas_report.json"
+    if not path.exists():
+        return JSONResponse({"rows": []}, headers={"Cache-Control": NO_CACHE})
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        return JSONResponse({"rows": [], "error": f"{type(exc).__name__}: {exc}"})
+    rows = [{"key": key, "judge": row.get("judge"),
+             "generator": row.get("generator"),
+             "questions": row.get("aggregate_over") or row.get("questions"),
+             "refusals": row.get("refusals_over", 0),
+             "measured": row.get("measured"),
+             "metrics": row.get("aggregate") or {}}
+            for key, row in data.items()]
+    return JSONResponse({"rows": rows}, headers={"Cache-Control": NO_CACHE})
+
+
 async def run(request):
     return StreamingResponse(
         run_stream(dict(request.query_params)),
@@ -349,6 +374,7 @@ app = Starlette(routes=[
     Route("/", index),
     Route("/api/meta", meta),
     Route("/api/grid", grid),
+    Route("/api/judged", judged),
     Route("/api/run", run),
     Mount("/static", DevStatic(directory=WEB), name="static"),
 ])

@@ -43,6 +43,16 @@
   <!-- read straight out of eval_grid.json for whatever is selected: nothing
        here runs an eval, so there is no button and no progress to report -->
   <div class="evalrow">
+    <!-- two kinds of measurement, one band. Swapping the cards rather than
+         stacking them keeps the page at one screen, and makes the point that
+         these are alternative readings of the same configuration. -->
+    <div class="evalkind">
+      <span class="lbl">scored by</span>
+      <div class="viewtg">
+        <button class="tg on" id="kRetrieval">retrieval</button>
+        <button class="tg" id="kJudged">judge</button>
+      </div>
+    </div>
     <div class="metrics" id="metrics"></div>
   </div>
 

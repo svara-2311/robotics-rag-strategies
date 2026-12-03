@@ -4,7 +4,7 @@
     python sweep.py --rerank        # add the Cohere half (slow, see below)
     python sweep.py --rerank --pool 30 --no-prefix   # a chosen slice of it
 
-Writes eval_grid.json, which server.py serves and the console loads at startup.
+Writes results/eval_grid.json, which server.py serves and the console loads at startup.
 Selecting a configuration is then a lookup, not a 39-question run.
 
 Two equivalences keep this from being 300 separate measurements:
@@ -38,18 +38,18 @@ import time
 
 from langchain_chroma import Chroma
 
-from compare import (BGE_PREFIX, COLLECTIONS, SCOPES, hybrid_search,
-                     ranked_papers, rerank, scope_filter)
+from compare import (BGE_PREFIX, COLLECTIONS, hybrid_search, ranked_papers,
+                     rerank, scope_filter)
 from compare import load_eval
 from config import CHROMA_DIR, embeddings
 
 HERE = pathlib.Path(__file__).resolve().parent
-OUT = HERE / "eval_grid.json"
+OUT = HERE / "results" / "eval_grid.json"
 # What Cohere said, kept so it never has to be asked twice. A ranking is a
 # function of (query, candidate set) and nothing here is random, so a cached
 # one is as good as a fresh one -- and every metric added later, on data
 # already paid for, costs nothing. Delete the file to force a re-measurement.
-CACHE = HERE / "rerank_cache.json"
+CACHE = HERE / "results" / "rerank_cache.json"
 DOC_ID = lambda text: hashlib.sha1(text.encode("utf-8")).hexdigest()[:16]
 
 # Mirrors the toggles in web/app.js. If a control gains an option there, it
@@ -227,6 +227,7 @@ def rerank_all(store, collection, rows, scopes, prefix, pools, on_call=None,
 
 
 def main():
+    OUT.parent.mkdir(parents=True, exist_ok=True)
     ap = argparse.ArgumentParser()
     ap.add_argument("--rerank", action="store_true",
                     help="also measure the Cohere rerank half (slow, paced)")

@@ -231,8 +231,22 @@ body {
               background: rgba(94,234,212,.06); }
 
 /* ============================ eval ============================ */
-.evalrow { display: flex; gap: 8px; align-items: stretch; flex: 0 0 auto; }
-.metrics { flex: 1 1 auto; display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
+.evalrow { display: flex; gap: 10px; align-items: stretch; flex: 0 0 auto; }
+.evalkind {
+    flex: 0 0 auto; display: flex; flex-direction: column;
+    gap: 4px; justify-content: center;
+}
+.evalkind .lbl {
+    font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--muted);
+}
+.evalkind .tg { padding: 5px 12px; }
+/* the two card sets are different lengths, so the set says how many columns
+   it needs rather than the grid assuming eight for everything */
+.metrics {
+    flex: 1 1 auto; display: grid; gap: 7px;
+    grid-template-columns: repeat(var(--cols, 8), 1fr);
+}
 .metric {
     background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r);
     padding: 6px 11px 7px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
@@ -246,7 +260,13 @@ body {
 }
 .metric .v { font-family: var(--mono); font-size: 15px; font-weight: 700; color: #fff; }
 .metric.pending .v { color: #31453f; }
-.metric .f { font-size: 10.5px; line-height: 1.35; color: var(--faint); }
+/* two lines' worth whether the caption needs them or not: the band holds one
+   of two card sets whose captions wrap differently, and a band that changed
+   height on the switch would shove the panes below it up and down */
+.metric .f {
+    font-size: 10.5px; line-height: 1.35; color: var(--faint);
+    min-height: calc(2 * 1.35em);
+}
 .metric:not(.pending) .f { color: var(--muted); }
 
 /* hidden until an eval runs: an empty band plus its gap cost the reading
@@ -429,6 +449,9 @@ body {
    rather than each one shrinking past the point its formula is readable */
 @media (max-width: 1400px) {
     .metrics { grid-template-columns: repeat(4, 1fr); }
+    /* never hidden: it is the only way to reach the judged numbers */
+    .evalrow { flex-direction: column; }
+    .evalkind { flex-direction: row; align-items: center; gap: 8px; }
 }
 @media (max-width: 1250px) {
     html, body { overflow: auto; }
@@ -437,6 +460,7 @@ body {
     .node, .tcard { flex: 1 1 250px; }
     .wire, .tspacer { display: none; }
     .metrics { grid-template-columns: repeat(3, 1fr); }
+    .evalkind { display: flex; flex-direction: row; align-items: center; }
     .panes { flex: 0 0 auto; min-height: 300px; }
 }
 @media (max-width: 760px) {
