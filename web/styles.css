@@ -355,6 +355,45 @@ body {
 .answerbody .cite { font-family: var(--mono); color: var(--green); font-size: 12px; }
 .answerbody.failed { color: #fca5a5; font-family: var(--mono); font-size: 11.5px; }
 
+/* bullets, for the answers that have distinct parts. Set tighter than
+   paragraphs because a list is scanned rather than read, and the marker is
+   tinted so the eye finds the items before it reads them. */
+.answerbody ul, .answerbody ol { margin: 0 0 14px; padding-left: 19px; }
+.answerbody ul:last-child, .answerbody ol:last-child { margin-bottom: 0; }
+.answerbody li { font-size: 13.5px; line-height: 1.68; margin-bottom: 7px; }
+.answerbody li:last-child { margin-bottom: 0; }
+.answerbody li::marker { color: var(--green); }
+
+/* equations arrive last, as an appendix. Boxing them keeps notation out of
+   the reading line, which is the whole point of asking for them at the end. */
+.answerbody .formula {
+    margin: 16px 0 0; padding: 10px 13px 11px;
+    border: 1px solid var(--line); border-left: 2px solid var(--green);
+    border-radius: 0 7px 7px 0; background: rgba(94,234,212,.04);
+}
+.answerbody .formula .flab {
+    display: block; font-family: var(--mono); font-size: 8.5px;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+    margin-bottom: 8px;
+}
+.answerbody .formula p { font-size: 13px; line-height: 1.72; margin: 0 0 8px; }
+.answerbody .formula p:last-child { margin-bottom: 0; }
+/* the display-math box would be a second frame inside this one */
+.answerbody .formula .katex-display {
+    margin: 4px 0; padding: 0; background: none; border-left: none;
+}
+
+/* a multi-line display block, held in one element so KaTeX can see both of
+   its delimiters. Before typesetting it is raw LaTeX, so it is pre-wrapped;
+   after, KaTeX's own display rule takes over. */
+.answerbody .disp {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+    white-space: pre-wrap; overflow-x: auto; margin: 12px 0; color: #d7fff7;
+}
+.answerbody .disp:first-of-type { margin-top: 0; }
+.answerbody .formula .disp { margin: 0; }
+.answerbody .disp .katex-display { margin: 0; }
+
 /* typeset math. KaTeX ships light-theme defaults, and inline formulas sit in
    running prose, so they are tinted and nudged up in size to match it. */
 .answerbody .katex { font-size: 1.05em; color: #d7fff7; }
@@ -444,6 +483,7 @@ body {
     .panes { min-height: 132px; }
     .panebody { padding: 13px 16px 14px; }
     .answerbody p { font-size: 13px; line-height: 1.7; margin: 0 0 11px; }
+    .answerbody li { font-size: 13px; line-height: 1.64; margin-bottom: 6px; }
 }
 /* eight cards across need the room: below this they wrap to two rows of four
    rather than each one shrinking past the point its formula is readable */

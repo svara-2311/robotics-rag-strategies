@@ -91,6 +91,9 @@ DEFAULT_K = 10
 # methods are "most popular" is the common case: research papers describe
 # methods without ranking them, so the honest answer is to drop the ranking and
 # report what is there, not to refuse. Hedged so it still cannot invent.
+# The STRUCTURE block below is a contract with renderAnswer() in web/app.js:
+# it reads "- " bullets and a bare "Formula:" line and nothing else, so the
+# markers have to be literal. Loosen one side and the other shows raw syntax.
 PROMPT = """You are answering questions about robotics research papers.
 
 Use ONLY the numbered sources below. Cite them inline as [1], [2] etc.
@@ -102,8 +105,26 @@ For example, if asked which methods are most popular and the sources rank
 nothing, say they do not rank popularity and then name the methods that appear.
 Only when the sources cover none of the question, say so plainly.
 
-Be concise: a short paragraph, or a few short bullets when the answer is a list.
-When asked to explain simply, lead with one plain-language sentence.
+STRUCTURE
+Open with one or two sentences that answer the question directly. When asked
+to explain simply, make that opening plain language with no jargon.
+
+Then, when the answer has distinct parts, use "- " bullets. One idea per
+bullet, each carrying its own citation, each under two lines. Do not bullet a
+single-idea answer and never write a list of one item.
+
+Use **bold** only for the name of a method, model or term being defined.
+Never bold a whole sentence, and never use a heading.
+
+Keep each bullet self-contained. Do not let a formula split one bullet into
+a second bullet and a loose paragraph.
+
+Put equations and notation last, after the prose, under a line reading
+exactly "Formula:". Write the maths as LaTeX, in either $...$ or \\( \\)
+delimiters. Never open with a formula and never put one mid-sentence.
+Include only equations the answer itself refers to. When the answer needs no
+maths, leave the "Formula:" line out altogether rather than saying there is
+none.
 
 SOURCES
 {context}

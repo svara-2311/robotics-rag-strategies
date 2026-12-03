@@ -639,12 +639,18 @@ function script(run, table, mark) {
  * it carries a LaTeX or relational marker, or is a short single token. */
 const MATHY = /[\\^_=<>]/;
 
-function demath(s) {
-  return s.replace(/\$\$?([^$]+?)\$\$?/g, (full, m) => (
-    !MATHY.test(m) && /\s/.test(m) ? full : m
+function texToUnicode(m) {
+  return m
+    // sizing and fencing commands carry no meaning once KaTeX is out of the
+    // picture, and left as words they would read as '\left[' -> 'left['
+    .replace(/\\(?:left|right|[bB]ig{1,2}g?)\b\s*/g, '')
     // \mathbb{R} -> R, \text{if} -> if
     .replace(/\\(?:mathbb|mathbf|mathrm|mathcal|text|operatorname)\s*\{([^{}]*)\}/g, '$1')
-    .replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)')
+    // one level of nesting, because '\frac{\pi}{\pi_{old}}' is the normal
+    // shape. The later passes still run over the result, so the greek and
+    // subscript rules reach inside what this produces.
+    .replace(/\\frac\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g,
+             '($1)/($2)')
     .replace(/\\[,;:!]|\\(?= )/g, ' ')              // \, \; \! thin spaces
     .replace(/\\([a-zA-Z]+)/g, (t, w) => GREEK[w] || OPS[w] || w)
     .replace(/\^\{([^{}]+)\}/g, (t, g) => script(g, SUP, '^'))
@@ -653,7 +659,16 @@ function demath(s) {
     .replace(/_(\S)/g, (t, c) => SUB[c] || `_${c}`)
     .replace(/[{}]/g, '')
     .replace(/\s{2,}/g, ' ')
-    .trim()));
+    .trim();
+}
+
+function demath(s) {
+  return s
+    // \[ \] and \( \) cannot be anything but math, so no guard is needed
+    .replace(/\\\[([\s\S]+?)\\\]/g, (full, m) => texToUnicode(m))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (full, m) => texToUnicode(m))
+    .replace(/\$\$?([^$]+?)\$\$?/g, (full, m) => (
+      !MATHY.test(m) && /\s/.test(m) ? full : texToUnicode(m)));
 }
 
 function unicodeMath(root) {
@@ -661,7 +676,7 @@ function unicodeMath(root) {
   const text = [];
   while (walk.nextNode()) text.push(walk.currentNode);
   text.forEach((t) => {
-    if (t.nodeValue.includes('$')) t.nodeValue = demath(t.nodeValue);
+    if (/[$\\]/.test(t.nodeValue)) t.nodeValue = demath(t.nodeValue);
   });
 }
 
@@ -684,12 +699,111 @@ function typeset(el) {
   unicodeMath(el);
 }
 
+/* The prompt asks for structure (see STRUCTURE in server.PROMPT): a lead
+ * paragraph, '- ' bullets where the answer has parts, and equations last
+ * under a 'Formula:' line. This walks the answer line by line rather than
+ * running regexes over the whole string, because a list is a RUN of adjacent
+ * lines and no single regex can see where that run ends.
+ *
+ * esc() runs first, so nothing below can inject markup. It escapes & < > "
+ * and leaves '*' alone, which is what the inline pass needs. */
+/* Models sometimes bold a whole opening sentence. Rendered, that is a green
+ * heading where a sentence should be. Bold marks a term INSIDE a line, so a
+ * span covering the entire block is dropped. Two spans ('**A** and **B**')
+ * leave a stray '**' in the capture and are left alone. */
+const unshout = (s) => s.replace(/^\*\*([\s\S]+)\*\*$/,
+  (full, inner) => (inner.includes('**') ? full : inner));
+
+const inlineMd = (s) => unshout(s)
+  .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+  .replace(/\[(\d+)\]/g, '<span class="cite">[$1]</span>');
+
+/* Models write display math across several lines. KaTeX matches a delimiter
+ * pair only WITHIN one text node, so such a block has to survive as one. */
+const DISPLAY = [['\\[', '\\]'], ['$$', '$$']];
+
 function renderAnswer(text, failed) {
-  const html = esc(text)
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\[(\d+)\]/g, '<span class="cite">[$1]</span>')
-    .split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p>${p.trim()}</p>`).join('');
-  return `<div class="answerbody${failed ? ' failed' : ''}">${html}</div>`;
+  const out = [];
+  let list = null;       // 'ul' or 'ol' while one is open
+  let para = [];         // lines collected for the current paragraph
+  let formula = false;   // past the 'Formula:' marker
+  let disp = null;       // { close, lines } while display math is open
+
+  const endPara = () => {
+    // single newlines inside a paragraph are the model separating ideas, so
+    // they stay as breaks instead of being collapsed into running prose
+    if (para.length) out.push(`<p>${inlineMd(para.join('<br>'))}</p>`);
+    para = [];
+  };
+  const endList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const openList = (kind) => {
+    if (list !== kind) { endList(); out.push(`<${kind}>`); list = kind; }
+  };
+
+  const endDisp = () => {
+    // joined with newlines, never <br>: a break would split the text node
+    // between the opening and closing delimiter and leave it untypeset
+    out.push(`<div class="disp">${disp.lines.join('\n')}</div>`);
+    disp = null;
+  };
+
+  for (const raw of esc(text).replace(/\r/g, '').split('\n')) {
+    const line = raw.trim();
+
+    if (disp) {                       // inside a block: take lines verbatim
+      disp.lines.push(line);
+      if (line.includes(disp.close)) endDisp();
+      continue;
+    }
+    // an opener with no closer after it on the same line starts a block.
+    // '$$' is its own closer, hence the search from past the opener.
+    const open = DISPLAY.find(([o, c]) => {
+      const at = line.indexOf(o);
+      return at >= 0 && line.indexOf(c, at + o.length) < 0;
+    });
+    if (open) {
+      endPara(); endList();
+      disp = { close: open[1], lines: [line] };
+      continue;
+    }
+
+    // a blank line ends a paragraph but NOT a list: models routinely put one
+    // between bullets, and closing there would make every bullet its own list
+    if (!line) { endPara(); continue; }
+
+    // The appendix marker, once. Taken loosely because a model writes it
+    // three ways: bare, with the maths trailing on the same line, or with a
+    // note that there is none. Only a line that STARTS with the word counts,
+    // so 'The formula for torque is...' stays prose.
+    const mark = !formula && line.match(/^\*{0,2}(formula|notation)\*{0,2}\s*:\s*(.*)$/i);
+    if (mark) {
+      // 'Formula: (none required).' is the model reporting an empty section
+      if (/^\(?\s*(none|n\/?a|not\s+(applicable|required|needed))\b/i.test(mark[2])) {
+        continue;
+      }
+      endPara(); endList();
+      formula = true;
+      out.push(`<div class="formula"><span class="flab">${mark[1]}</span>`);
+      if (mark[2]) para.push(mark[2]);   // maths trailing on the marker line
+      continue;
+    }
+
+    const bullet = line.match(/^[-*\u2022]\s+(.+)$/);
+    // two digits at most: '2015. Levine et al' is a sentence, not an item
+    const numbered = line.match(/^\d{1,2}[.)]\s+(.+)$/);
+    if (bullet) {
+      endPara(); openList('ul'); out.push(`<li>${inlineMd(bullet[1])}</li>`);
+    } else if (numbered) {
+      endPara(); openList('ol'); out.push(`<li>${inlineMd(numbered[1])}</li>`);
+    } else {
+      endList(); para.push(line);
+    }
+  }
+  endPara();
+  endList();
+  if (disp) endDisp();          // unterminated block: show it rather than eat it
+  if (formula) out.push('</div>');
+  return `<div class="answerbody${failed ? ' failed' : ''}">${out.join('')}</div>`;
 }
 
 function renderChunks(chunks) {
