@@ -138,6 +138,16 @@ def scope_filter(scope):
     return SCOPES[scope]
 
 
+class EmptyCollection(RuntimeError):
+    """Raised when a collection has no chunks, which means it was never
+    ingested. Carries the collection name so a caller can name the command
+    that would fill it."""
+
+    def __init__(self, name):
+        self.name = name
+        super().__init__(f"collection {name!r} has no chunks: run ingest.py")
+
+
 def _tokenize(text):
     return re.findall(r"[a-z0-9]+", text.lower())
 
@@ -155,6 +165,12 @@ def get_bm25(store, name, scope=DEFAULT_SCOPE):
         got = store._collection.get(where=scope_filter(scope),
                                     include=["documents", "metadatas"])
         ids, docs, metas = got["ids"], got["documents"], got["metadatas"]
+        # BM25Okapi divides by its corpus size, so an empty collection raises
+        # ZeroDivisionError from inside the library. An un-ingested collection
+        # is the normal state of a fresh clone, not a bug, so it is reported
+        # as having nothing to search rather than crashing three frames down.
+        if not docs:
+            raise EmptyCollection(name)
         bm25 = BM25Okapi([_tokenize(d) for d in docs])
         by_id = {i: Document(d, metadata=m) for i, d, m in zip(ids, docs, metas)}
         _bm25_cache[key] = (bm25, ids, by_id)

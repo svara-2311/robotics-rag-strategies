@@ -235,8 +235,24 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 cp .env.example .env     # then fill in the keys
-python download_papers.py
+python server.py         # works now: every measurement, no queries yet
 ```
+
+The index is 288MB and is rebuilt rather than shipped, so a clone has the
+code and all 432 measurements but nothing to retrieve from. The console runs
+anyway: every toggle moves and every measured configuration reads, and the
+eval band says there is no local index. Only a query needs one.
+
+```bash
+python download_papers.py                  # 63 papers, 689MB, paced for arXiv
+python ingest.py semantic --reset          # ~13,000 chunks embedded locally
+python ingest.py hierarchical --reset      # the other two, to compare them
+python ingest.py fixed --reset
+```
+
+Embedding runs on the CPU at roughly 50 chunks a second, so all three
+strategies take about 13 minutes after the download. A strategy you have not
+ingested stays visible in the console, greyed, with the command that fills it.
 
 Embeddings run locally on `BAAI/bge-small-en-v1.5` and need no key, so retrieval
 works with nothing configured and the console runs with generation switched off.

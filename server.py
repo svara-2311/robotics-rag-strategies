@@ -28,8 +28,8 @@ from starlette.staticfiles import StaticFiles
 
 import providers
 from compare import (BGE_PREFIX, COLLECTIONS, DEFAULT_SCOPE, SCOPES,
-                     hybrid_search, ranked_papers, rerank, retrieve,
-                     scope_filter)
+                     EmptyCollection, hybrid_search, ranked_papers, rerank,
+                     retrieve, scope_filter)
 from config import (CHROMA_DIR, EMBED_MODEL, GEMINI_MODEL, RERANK_MODEL,
                     embeddings)
 
@@ -271,6 +271,19 @@ def run_stream(p):
         # chunks the scope can actually reach, not the collection total
         n = len(store._collection.get(where=scope_filter(scope), include=[])["ids"])
         label = "papers + books" if scope == "all" else "papers"
+        # A clone has the code and the measurements but not the index, which
+        # is 288MB and rebuilt rather than shipped. Nothing below can run on
+        # an empty collection, so say which command fills it instead of
+        # failing somewhere deeper with a library's own error.
+        if not n:
+            yield sse("stage", {"id": "chunk", "state": "failed"})
+            hint = f"python ingest.py {strategy} --reset"
+            if scope == "all":
+                hint += f"  then  python ingest.py {strategy} --books"
+            yield sse("error", {"message":
+                                f"{collection} has no chunks yet. Build it with: "
+                                f"{hint}"})
+            return
         yield sse("stage", {"id": "chunk", "state": "done", "ms": 0,
                             "detail": f"{n:,} chunks · {label}"})
 

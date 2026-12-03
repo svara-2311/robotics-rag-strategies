@@ -322,10 +322,22 @@ function render() {
   // look but its state is the open view, not a field of S
   document.querySelectorAll('.tg[data-key]').forEach((b) => {
     const need = b.dataset.needs;
-    const ok = !need || (META.by_kind[S.strategy] || {})[need] > 0;
+    let ok = !need || (META.by_kind[S.strategy] || {})[need] > 0;
+    let why = `not ingested into the ${S.strategy} collection`;
+    /* A strategy with no chunks was never ingested, and saying so beats a
+       query that silently returns nothing. But only when there is a choice
+       to be wrong about: with NOTHING ingested every strategy would be
+       disabled, and the 432 measurements this page can still show are
+       reached by switching strategy. Dimming all three would lock a visitor
+       out of the comparison the project exists to make. */
+    if (b.dataset.key === 'strategy' && anyIndexed() && !indexed(b.dataset.val)) {
+      ok = false;
+      why = `${b.dataset.val} is not ingested: `
+          + `python ingest.py ${b.dataset.val} --reset`;
+    }
     b.disabled = !ok;
     b.classList.toggle('dim', !ok);
-    b.title = ok ? '' : `not ingested into the ${S.strategy} collection`;
+    b.title = ok ? '' : why;
     b.classList.toggle('on', ok && b.dataset.val === String(S[b.dataset.key]));
   });
 
@@ -350,7 +362,12 @@ function render() {
        reason, being the only part that costs API calls; for the judged set
        almost everything is missing, because every row of it costs them. */
     let gap = '';
-    if (evalKind === 'judged') {
+    // nothing ingested: the measurements still read, a query cannot run, and
+    // the band is the only place a visitor will look for the reason
+    if (!window.DEMO && !anyIndexed()) {
+      gap = 'no local index: showing recorded measurements. '
+          + 'python ingest.py semantic --reset to run queries';
+    } else if (evalKind === 'judged') {
       if (!known) {               // unreachable: no judged row, no judge tab
         gap = 'nothing judged yet: python ragas_eval.py --sample 25';
       } else {
@@ -414,7 +431,7 @@ function paintMetrics() {
 let GRID = [];
 let JUDGED = [];                 /* one row per configuration ragas_eval scored */
 let evalKind = 'retrieval';      /* which card set the band is showing */
-const findJudged = (key) => JUDGED.find((r) => r.key === key);
+const findJudged = (key) => findRow(JUDGED, key);
 
 /* The identity of a configuration is spelled the same here as in sweep.py's
    row_key, because that string is the only thing joining the two: the console
@@ -425,6 +442,12 @@ const currentCfg = () => ({
   strategy: S.strategy, scope: S.scope, mode: S.mode,
   pool: S.pool, k: S.k, rerank: S.rerank, prefix: S.prefix,
 });
+
+/* Has this clone actually ingested anything? The repo ships the code and
+   every measurement but not the 288MB index, so 'nothing ingested' is the
+   normal state of a fresh clone and several things below depend on it. */
+const indexed = (strategy) => (META.counts || {})[strategy] > 0;
+const anyIndexed = () => Object.keys(META.counts || {}).some((s) => indexed(s));
 
 function corpusTag(strategy) {
   const bk = META.by_kind[strategy] || {};
@@ -439,7 +462,21 @@ function keyFor(c) {
 
 const configKey = () => keyFor(currentCfg());
 
-const findRun = (key) => GRID.find((r) => r.key === key);
+/* The corpus tag is a staleness guard: re-ingesting a collection changes the
+   counts, which retires rows measured against a corpus that no longer
+   exists. That is right whenever there IS a corpus. On a clone there is
+   none, the tag is '0+0', and the guard would protect against a mismatch
+   that cannot happen while hiding all 432 measurements the repo ships. So
+   with nothing ingested the lookup drops the tag, and only then. */
+const bare = (key) => key.split('|').slice(0, 7).join('|');
+
+function findRow(rows, key) {
+  const hit = rows.find((r) => r.key === key);
+  if (hit || anyIndexed()) return hit;
+  return rows.find((r) => bare(r.key) === bare(key));
+}
+
+const findRun = (key) => findRow(GRID, key);
 
 /* higher is better for all but papers/q, which is a diagnostic: it says how
    many distinct papers the k slots were spent on, and caps recall. */
