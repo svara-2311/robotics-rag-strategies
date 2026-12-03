@@ -40,6 +40,10 @@ const svg = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 
 const ICON = {
+  // the grid's winner: cup, handles, stem, base
+  win: svg('<path d="M7 4h10v5a5 5 0 0 1-10 0z"/>'
+    + '<path d="M7 6H4.6A2.4 2.4 0 0 0 7 9.4M17 6h2.4A2.4 2.4 0 0 1 17 9.4"/>'
+    + '<path d="M12 14v3M8.5 20h7l-.6-3h-5.8z"/>'),
   // a document sliced into pieces
   chunk: svg('<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9.5h18M3 15h18"/>'),
   // points scattered in a vector space, joined
@@ -330,6 +334,14 @@ function render() {
      an unmeasured one goes blank. That is the coupling the page exists to
      show -- a control that changes the measurement, not just the output. */
   {
+    /* The switch is the badge: it appears only where a judged row exists, so
+       a reader never sees a judge view offered for a configuration no judge
+       ever saw. Moving a knob away from the winner therefore takes the whole
+       control away, and the view has to fall back or it would paint dots. */
+    const winner = !!findJudged(configKey());
+    $('evalkind').hidden = !winner;
+    if (!winner) evalKind = 'retrieval';
+
     const known = paintMetrics();
     $('kRetrieval').classList.toggle('on', evalKind === 'retrieval');
     $('kJudged').classList.toggle('on', evalKind === 'judged');
@@ -339,10 +351,8 @@ function render() {
        almost everything is missing, because every row of it costs them. */
     let gap = '';
     if (evalKind === 'judged') {
-      if (!known) {
-        gap = JUDGED.length
-          ? `not judged at this configuration: python ragas_eval.py --sample 25`
-          : 'nothing judged yet: python ragas_eval.py --sample 25';
+      if (!known) {               // unreachable: no judged row, no judge tab
+        gap = 'nothing judged yet: python ragas_eval.py --sample 25';
       } else {
         /* the vendor prefix is routing, not identity: the reader wants the
            model that formed the opinion */
@@ -912,6 +922,7 @@ function finish() {
 buildFlow();
 buildQuestions();
 render();
+$('kRetrieval').querySelector('.trophy').innerHTML = ICON.win;
 $('answerPane').innerHTML = '<div class="empty">no run yet</div>';
 $('chunkPane').innerHTML = '<div class="empty">no run yet</div>';
 

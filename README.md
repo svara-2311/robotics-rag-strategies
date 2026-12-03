@@ -308,12 +308,15 @@ configuration instead: the arithmetic never touches what you typed, so the same
 toggles always produce the same numbers. Both are precomputed and only read by
 the browser, which runs no eval of its own.
 
-The eval band carries a two-position switch because the two sets are not the
-same kind of number. **Retrieval** is exact, free and present for all 432
-configurations. **Judge** costs API calls and exists only where `ragas_eval.py`
-was pointed, so selecting any other configuration shows dots and the command
-that would fill them. Keeping them behind one switch rather than side by side
-is also what keeps the page to a single screen.
+The two sets are not the same kind of number. **Retrieval** is exact, free and
+present for all 432 configurations. **Judge** costs API calls per question, so
+it exists for exactly one: the configuration the grid chose.
+
+The band says so by what it shows rather than in words. On the winning
+configuration the eval row grows a blue switch with a trophy on it; everywhere
+else there is no switch at all, only the retrieval cards. A judge view is never
+offered for a configuration no judge ever read, and moving a knob off the
+winner takes the control away and returns the band to retrieval.
 
 ```bash
 python sweep.py                      # every configuration without rerank, ~2 min, no API calls

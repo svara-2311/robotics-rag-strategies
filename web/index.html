@@ -43,13 +43,15 @@
   <!-- read straight out of eval_grid.json for whatever is selected: nothing
        here runs an eval, so there is no button and no progress to report -->
   <div class="evalrow">
-    <!-- two kinds of measurement, one band. Swapping the cards rather than
-         stacking them keeps the page at one screen, and makes the point that
-         these are alternative readings of the same configuration. -->
-    <div class="evalkind">
+    <!-- Only one configuration has ever been judged, the one the grid chose,
+         because a judged pass costs API calls per question while the grid is
+         free. So this switch EXISTS only on that configuration. Everywhere
+         else the band is the plain retrieval row it has always been, which
+         says the judge's scope by showing it rather than explaining it. -->
+    <div class="evalkind" id="evalkind" hidden>
       <span class="lbl">scored by</span>
       <div class="viewtg">
-        <button class="tg on" id="kRetrieval">retrieval</button>
+        <button class="tg on" id="kRetrieval"><i class="trophy"></i>retrieval</button>
         <button class="tg" id="kJudged">judge</button>
       </div>
     </div>

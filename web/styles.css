@@ -15,6 +15,10 @@
     --line-mid: rgba(94, 234, 212, .3);
     --line-hi:  rgba(94, 234, 212, .6);
     --green:    #5eead4;
+    /* reserved for one thing only: the configuration the grid chose, which
+       is the one a judge has actually read. Teal is every other control, so
+       the eye reads blue as "this row is different" before the words. */
+    --blue:     #60a5fa;
     --green-d:  #2dd4bf;
     --red:      #f87171;
     --text:     #e4f3ef;
@@ -236,11 +240,29 @@ body {
     flex: 0 0 auto; display: flex; flex-direction: column;
     gap: 4px; justify-content: center;
 }
+/* an author 'display' rule outranks the hidden attribute's UA style, so
+   without this the switch stays on screen wherever the script hides it */
+.evalkind[hidden] { display: none; }
 .evalkind .lbl {
     font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em;
     text-transform: uppercase; color: var(--muted);
 }
 .evalkind .tg { padding: 5px 12px; }
+/* this control is rendered only on the winning configuration, so its lit
+   state is blue rather than the teal used by every ordinary toggle */
+.evalkind .tg.on {
+    background: rgba(96,165,250,.16); color: var(--blue);
+    border-color: var(--blue);
+}
+.evalkind .tg:hover { border-color: rgba(96,165,250,.55); background: rgba(96,165,250,.09); }
+.evalkind .lbl { color: var(--blue); opacity: .75; }
+
+.trophy { display: inline-flex; width: 11px; height: 11px; margin-right: 6px;
+          vertical-align: -1px; color: var(--blue); }
+.trophy svg { width: 100%; height: 100%; }
+/* lit, the button is already blue: the cup would disappear into it */
+.evalkind .tg.on .trophy { color: var(--blue); }
+.evalkind .tg:not(.on) .trophy { opacity: .55; }
 /* the two card sets are different lengths, so the set says how many columns
    it needs rather than the grid assuming eight for everything */
 .metrics {
