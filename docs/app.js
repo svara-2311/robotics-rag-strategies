@@ -1039,8 +1039,10 @@ buildQuestions();
 render();
 $('kRetrieval').querySelector('.trophy').innerHTML = ICON.win;
 if (window.DEMO) {
+  // 'recorded' reads as a video. It is not one: every toggle computes live
+  // in the browser, and only the query RESULTS come from stored data.
   document.querySelector('.keys').innerHTML =
-    '<span class="demopill">recorded</span> clone to ask your own';
+    '<span class="demopill">sample queries</span> clone to ask your own';
 }
 $('answerPane').innerHTML = '<div class="empty">no run yet</div>';
 $('chunkPane').innerHTML = '<div class="empty">no run yet</div>';
